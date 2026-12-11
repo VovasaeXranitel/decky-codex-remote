@@ -17,6 +17,20 @@ sys.path.insert(0, str(ROOT))
 from codex_remote.application.codex_session import CodexSession
 
 
+def stop_server(process: subprocess.Popen) -> None:
+    # Windows helpers can outlive their parent and keep the isolated home locked.
+    if os.name == "nt" and process.poll() is None:
+        result = subprocess.run(
+            ["taskkill", "/PID", str(process.pid), "/T", "/F"],
+            stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=15,
+        )
+        if result.returncode and process.poll() is None:
+            raise RuntimeError("Could not stop the isolated App Server process tree")
+    elif process.poll() is None:
+        process.terminate()
+    process.wait(timeout=10)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--codex-exe", type=Path)
@@ -67,8 +81,7 @@ def main() -> None:
             client.disconnect()
             if client._thread:
                 client._thread.join(timeout=3)
-            process.terminate()
-            process.wait(timeout=10)
+            stop_server(process)
 
 
 if __name__ == "__main__":
