@@ -8,6 +8,7 @@ import {
   getDiagnostics,
   getSettings,
   getState,
+  loadHistory,
   scanLan,
   selectThread,
   sendAction,
@@ -42,6 +43,7 @@ export const useCodexRemote = () => {
   const [login, setLogin] = useState<ChatGptLogin | null>(null);
   const [diagnostics, setDiagnostics] = useState<DiagnosticResult | null>(null);
   const [connectionMode, setConnectionModeState] = useState<ConnectionMode>("lan");
+  const [historyLoading, setHistoryLoading] = useState(false);
 
   const endpoint = useMemo(
     () => settings.serverUrl || (settings.host ? `ws://${settings.host}:${settings.port}` : "Not configured"),
@@ -51,8 +53,7 @@ export const useCodexRemote = () => {
   const hasSecureToken = Boolean(settings.token.trim());
   const normalizedChatQuery = chatQuery.trim().toLowerCase();
   const visibleThreads = state.threads
-    .filter((thread) => !normalizedChatQuery || thread.title.toLowerCase().includes(normalizedChatQuery))
-    .slice(0, 20);
+    .filter((thread) => !normalizedChatQuery || thread.title.toLowerCase().includes(normalizedChatQuery));
   const transcript = state.transcript?.length
     ? state.transcript
     : state.messages.map((message, index) => ({
@@ -70,6 +71,12 @@ export const useCodexRemote = () => {
       console.warn("[Codex Remote] Failed to refresh state", error);
       setActionMessage("Unable to refresh Codex state.");
     }
+  }, []);
+
+  useEffect(() => {
+    const changed = (event: Event) => setLocalSettings((event as CustomEvent<Settings>).detail);
+    window.addEventListener("codex-remote-settings", changed);
+    return () => window.removeEventListener("codex-remote-settings", changed);
   }, []);
 
   useEffect(() => {
@@ -96,7 +103,8 @@ export const useCodexRemote = () => {
     setLocalSettings(nextSettings);
     setDiagnostics(null);
     try {
-      await setSettings(nextSettings);
+      const saved = await setSettings(nextSettings);
+      window.dispatchEvent(new CustomEvent("codex-remote-settings", { detail: saved }));
     } catch (error) {
       console.warn("[Codex Remote] Failed to save settings", error);
       setConnectionMessage("Failed to save settings.");
@@ -230,12 +238,26 @@ export const useCodexRemote = () => {
     }
   };
 
+  const runLoadHistory = async () => {
+    if (!state.historyCursor || historyLoading) return;
+    setHistoryLoading(true);
+    try {
+      setState(await loadHistory(state.threadId, state.historyCursor));
+      setActionMessage("");
+    } catch (error) {
+      console.warn("[Codex Remote] History load failed", error);
+      setActionMessage("Unable to load earlier messages.");
+    } finally {
+      setHistoryLoading(false);
+    }
+  };
+
   return {
     accountInfo, accountMessage, actionMessage, chatQuery, connectionMessage, connectionMode,
     devices, diagnostics, endpoint, hasEndpoint, hasSecureToken, login, reply, settings, state,
     transcript, visibleThreads, persistSettings, refreshState, runAction, runChatGptLogin,
     runConnect, runConnectionTest, runDiagnostics, runDisconnect, runGetAccount, runScanLan,
-    runSelectThread, selectDevice, setChatQuery, setConnectionMode, setReply,
+    runSelectThread, runLoadHistory, historyLoading, selectDevice, setChatQuery, setConnectionMode, setReply,
   };
 };
 

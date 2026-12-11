@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.2.1 - 2026-12-11
+
+Update core compatibility with Codex App Server 0.177.1 and current Decky APIs.
+
+- Handle current agent, reasoning, plan, command-output, and item lifecycle notifications by item and thread ID.
+- Preserve final item text without duplicate streaming entries or cross-chat events.
+- Reply to permission requests with the requested permission profile and turn scope; correlate queued approvals by request ID.
+- Render and answer Codex questions, including explicit choices, custom text, and masked secret fields.
+- Load thread history through `thread/turns/list`, preserve loaded pages, and offer earlier history without losing scroll position.
+- Use full-history fallback only when an older server explicitly lacks pagination.
+- Keep read-only chats refreshed; preserve explicit disconnect and retry transient connection failures.
+- Update `@decky/api` to 1.2.0 and `@decky/ui` to 5.0.4 while retaining the loader's older API fallback.
+- Add generated-schema contracts and a credential-free smoke test against a real Codex binary to CI.
+- Add an isolated, source-only relay host prototype. Live device login, relay registration, connected host status, pairing creation, and pairing-status reads were verified; a third-party Steam Deck controller connection is not implemented.
+
 ## 0.2.0 - 2026-12-11
 
 Complete controller navigation around the conversation.

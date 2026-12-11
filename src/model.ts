@@ -6,9 +6,23 @@ export type CodexState = {
   task: string;
   approvalText?: string;
   command?: string;
+  approvalRequest?: { id: string; method: string };
+  pendingInput?: PendingInput;
+  historyCursor?: string | null;
   transcript: TranscriptItem[];
   messages: string[];
 };
+
+export type InputQuestion = {
+  id: string;
+  header: string;
+  question: string;
+  isOther?: boolean;
+  isSecret?: boolean;
+  options?: { label: string; description: string }[] | null;
+};
+
+export type PendingInput = { id: string; questions: InputQuestion[] };
 
 export type TranscriptKind =
   | "assistant"

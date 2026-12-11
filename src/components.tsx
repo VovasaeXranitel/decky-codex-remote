@@ -92,10 +92,13 @@ const intentForButton = (button: number): ControllerScrollIntent | null => {
 export const TranscriptScroller: FC<{
   items: TranscriptItem[];
   onExitTop: () => void;
-}> = ({ items, onExitTop }) => {
+  onLoadOlder?: () => Promise<void>;
+  loadingOlder?: boolean;
+}> = ({ items, onExitTop, onLoadOlder, loadingOlder }) => {
   const scrollerRef = useRef<HTMLDivElement | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
   const followTailRef = useRef(true);
+  const previousLayout = useRef<{ firstId: string | undefined; height: number; top: number } | null>(null);
   const tailItem = items[items.length - 1];
   const tailKey = items.length
     ? `${tailItem.id}:${tailItem.body.length}:${items.length}`
@@ -148,8 +151,16 @@ export const TranscriptScroller: FC<{
   };
 
   useLayoutEffect(() => {
-    followTail();
-  }, [tailKey]);
+    const element = scrollerRef.current;
+    if (!element) return;
+    const previous = previousLayout.current;
+    if (previous && previous.firstId !== items[0]?.id && element.scrollHeight > previous.height) {
+      element.scrollTop = previous.top + element.scrollHeight - previous.height;
+    } else {
+      followTail();
+    }
+    previousLayout.current = { firstId: items[0]?.id, height: element.scrollHeight, top: element.scrollTop };
+  }, [items, tailKey]);
 
   useEffect(() => {
     const list = listRef.current;
@@ -164,6 +175,7 @@ export const TranscriptScroller: FC<{
       actionDescriptionMap={{
         [GamepadButton.BUMPER_LEFT]: "Page up",
         [GamepadButton.BUMPER_RIGHT]: "Page down",
+        ...(onLoadOlder ? { [GamepadButton.SECONDARY]: "Earlier messages" } : {}),
       }}
       aria-label="Conversation. Use up and down to scroll."
       className="codexTranscriptScroller"
@@ -173,11 +185,13 @@ export const TranscriptScroller: FC<{
       focusable={true}
       onButtonDown={(event) => consumeGamepad(event, intentForButton(event.detail.button))}
       onGamepadDirection={(event) => consumeGamepad(event, intentForDirection(event.detail.button))}
+      onSecondaryButton={onLoadOlder ? () => { if (!loadingOlder) void onLoadOlder(); } : undefined}
       onKeyDown={onKeyDown}
       onScroll={() => {
         const element = scrollerRef.current;
         if (element) {
           followTailRef.current = isNearTranscriptTail(element.scrollTop, element.clientHeight, element.scrollHeight);
+          if (previousLayout.current) previousLayout.current.top = element.scrollTop;
         }
       }}
       ref={scrollerRef}
@@ -185,6 +199,7 @@ export const TranscriptScroller: FC<{
       tabIndex={0}
     >
       <div className="codexTranscriptList" ref={listRef}>
+        {onLoadOlder && <button className="codexHistoryLoad" disabled={loadingOlder} onClick={() => void onLoadOlder()}>{loadingOlder ? "Loading..." : "Earlier messages"}</button>}
         {items.length ? items.map((item, index) => (
           <TranscriptCard item={item} key={`${item.id}-${index}`} />
         )) : (

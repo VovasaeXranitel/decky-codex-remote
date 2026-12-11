@@ -11,7 +11,7 @@ class TranscriptMapper:
                 transcript_item = self.item_to_transcript(item)
                 if transcript_item:
                     transcript.append(transcript_item)
-        return transcript[-80:]
+        return transcript
 
     def latest_transcript_item(self, thread: dict[str, Any], kinds: set[str]) -> dict[str, Any] | None:
         for turn in reversed(thread.get("turns") or []):
@@ -131,6 +131,6 @@ class TranscriptMapper:
             "id": item_id,
             "kind": kind,
             "title": title,
-            "body": self.truncate(body or "", 1600),
+            "body": body or "",
             "status": status or "",
         }

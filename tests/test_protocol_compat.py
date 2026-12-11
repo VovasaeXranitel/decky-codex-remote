@@ -1,0 +1,128 @@
+import json
+import unittest
+
+from codex_remote.application.codex_session import CodexSession
+
+
+class RecordingSession(CodexSession):
+    def __init__(self):
+        super().__init__()
+        self.sent = []
+        self._active_thread_id = "selected"
+
+    def _send_json(self, message):
+        self.sent.append(message)
+
+    def connect(self):
+        return {"ok": True}
+
+    def _refresh_snapshot(self, *args, **kwargs):
+        pass
+
+
+class ProtocolCompatibilityTest(unittest.TestCase):
+    def test_current_stream_events_render_and_ignore_other_threads(self):
+        for method in ("item/agentMessage/delta", "item/reasoning/summaryTextDelta", "item/reasoning/textDelta"):
+            with self.subTest(method=method):
+                session = RecordingSession()
+                params = {"threadId": "selected", "itemId": "item", "delta": "hello"}
+                session._handle_notification(method, params)
+                session._handle_notification(method, {**params, "threadId": "other", "delta": "private"})
+                self.assertEqual(session._last_state["transcript"][-1]["body"], "hello")
+
+    def test_stream_delta_replaces_same_item_instead_of_duplicating_it(self):
+        session = RecordingSession()
+        for delta in ("hel", "lo"):
+            session._handle_notification("item/agentMessage/delta", {"threadId": "selected", "itemId": "a", "delta": delta})
+        matching = [i for i in session._last_state["transcript"] if i["id"] == "a"]
+        self.assertEqual([i["body"] for i in matching], ["hello"])
+
+    def test_completed_item_overrides_stream_with_authoritative_text(self):
+        session = RecordingSession()
+        session._handle_notification("item/agentMessage/delta", {"threadId": "selected", "itemId": "a", "delta": "draft"})
+        session._handle_notification("item/completed", {"threadId": "selected", "item": {"id": "a", "type": "agentMessage", "text": "final"}})
+        self.assertEqual([i["body"] for i in session._last_state["transcript"] if i["id"] == "a"], ["final"])
+
+    def test_permission_response_grants_only_requested_permissions(self):
+        session = RecordingSession()
+        permissions = {"network": {"enabled": True}}
+        session._handle_message({"id": 17, "method": "item/permissions/requestApproval", "params": {"threadId": "selected", "permissions": permissions}})
+        session.send_action("approve", "17")
+        self.assertEqual(session.sent[-1]["result"], {"permissions": permissions, "scope": "turn"})
+
+    def test_permission_denial_grants_nothing(self):
+        session = RecordingSession()
+        session._handle_message({"id": 18, "method": "item/permissions/requestApproval", "params": {"threadId": "selected", "permissions": {"network": {"enabled": True}}}})
+        session.send_action("deny", "18")
+        self.assertEqual(session.sent[-1]["result"], {"permissions": {}, "scope": "turn"})
+
+    def test_user_input_roundtrip_and_request_identity(self):
+        session = RecordingSession()
+        session._handle_message({"id": "input-1", "method": "item/tool/requestUserInput", "params": {"threadId": "selected", "questions": [{"id": "mode", "question": "Mode?", "header": "Mode"}]}})
+        self.assertEqual(session.sent, [])
+        self.assertEqual(session.state()["pendingInput"]["id"], "input-1")
+        session.send_action("answer", json.dumps({"requestId": "input-1", "answers": {"mode": {"answers": ["Fast"]}}}))
+        self.assertEqual(session.sent[-1], {"jsonrpc": "2.0", "id": "input-1", "result": {"answers": {"mode": {"answers": ["Fast"]}}}})
+        self.assertNotIn("pendingInput", session.state())
+
+    def test_stale_approval_does_not_answer_another_request(self):
+        session = RecordingSession()
+        session._handle_message({"id": 21, "method": "item/commandExecution/requestApproval", "params": {"threadId": "selected", "command": "echo ok"}})
+        with self.assertRaises(ValueError):
+            session.send_action("approve", "20")
+        self.assertEqual(session.sent, [])
+
+    def test_other_thread_notifications_do_not_change_selection(self):
+        session = RecordingSession()
+        session._handle_notification("turn/started", {"threadId": "other", "turn": {"id": "foreign"}})
+        self.assertEqual(session._active_thread_id, "selected")
+        self.assertIsNone(session._active_turn_id)
+
+    def test_request_resolved_elsewhere_is_removed_even_for_background_chat(self):
+        session = RecordingSession()
+        session._handle_message({"id": 22, "method": "item/commandExecution/requestApproval", "params": {"threadId": "other"}})
+        session._handle_notification("serverRequest/resolved", {"threadId": "other", "requestId": 22})
+        session._active_thread_id = "other"
+        self.assertNotIn("approvalRequest", session.state())
+
+    def test_two_approvals_remain_queued_and_are_answered_by_id(self):
+        session = RecordingSession()
+        for request_id in (30, 31):
+            session._handle_message({"id": request_id, "method": "item/commandExecution/requestApproval", "params": {"threadId": "selected"}})
+        session.send_action("deny", "31")
+        self.assertEqual(session.sent[-1]["id"], 31)
+        self.assertEqual(session.state()["approvalRequest"]["id"], "30")
+
+    def test_incomplete_input_keeps_question_pending_without_sending(self):
+        session = RecordingSession()
+        session._handle_message({"id": "question", "method": "item/tool/requestUserInput", "params": {"threadId": "selected", "questions": [{"id": "a"}]}})
+        with self.assertRaises(ValueError):
+            session.send_action("answer", json.dumps({"requestId": "question", "answers": {}}))
+        self.assertEqual(session.sent, [])
+        self.assertIn("pendingInput", session.state())
+
+    def test_disconnect_is_not_undone_by_configure_and_polling(self):
+        session = CodexSession()
+        session.configure({"host": "127.0.0.1", "port": "43871", "token": "test"})
+        session.disconnect()
+        session.configure({"host": "127.0.0.1", "port": "43871", "token": "test"})
+        self.assertEqual(session.state()["status"], "disconnected")
+        self.assertIsNone(session._thread)
+
+    def test_command_output_keeps_the_command_visible(self):
+        session = RecordingSession()
+        session._handle_notification("item/started", {"threadId": "selected", "item": {"id": "cmd", "type": "commandExecution", "command": "pnpm test", "status": "inProgress"}})
+        session._handle_notification("item/commandExecution/outputDelta", {"threadId": "selected", "itemId": "cmd", "delta": "PASS"})
+        self.assertEqual(session._last_state["transcript"][-1]["body"], "pnpm test\n\nPASS")
+
+    def test_nonblocking_question_survives_turn_completion_until_resolved(self):
+        session = RecordingSession()
+        session._handle_message({"id": "later", "method": "item/tool/requestUserInput", "params": {"threadId": "selected", "turnId": "turn", "isBlocking": False, "questions": [{"id": "a"}]}})
+        session._handle_notification("turn/completed", {"threadId": "selected", "turn": {"id": "turn"}})
+        self.assertIn("pendingInput", session.state())
+        session._handle_notification("serverRequest/resolved", {"threadId": "selected", "requestId": "later"})
+        self.assertNotIn("pendingInput", session.state())
+
+
+if __name__ == "__main__":
+    unittest.main()

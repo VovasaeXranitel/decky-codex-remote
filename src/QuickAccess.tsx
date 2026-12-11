@@ -10,6 +10,7 @@ import {
 } from "react-icons/fa";
 
 import { CodexButton, StatusDot, TranscriptScroller } from "./components";
+import { RequestInput } from "./RequestInput";
 import { SETTINGS_ROUTE } from "./routes";
 import { canSendMessage } from "./session-logic";
 import { useCodexRemote } from "./useCodexRemote";
@@ -33,6 +34,8 @@ export const QuickAccess: FC = () => {
     visibleThreads,
     runAction,
     runSelectThread,
+    runLoadHistory,
+    historyLoading,
   } = controller;
   const canSend = canSendMessage({
     hasEndpoint,
@@ -57,7 +60,7 @@ export const QuickAccess: FC = () => {
   return (
     <PanelSection>
       <PanelSectionRow>
-        <div className="codexQam">
+        <div className={`codexQam${state.pendingInput || state.approvalText ? " codexQam-awaiting" : ""}`}>
           {view === "chat" ? (
             <>
               <Focusable
@@ -79,7 +82,13 @@ export const QuickAccess: FC = () => {
               <TranscriptScroller
                 items={transcript}
                 onExitTop={() => chatHeaderRef.current?.focus()}
+                onLoadOlder={state.historyCursor ? runLoadHistory : undefined}
+                loadingOlder={historyLoading}
               />
+
+              {state.pendingInput && (
+                <RequestInput key={state.pendingInput.id} request={state.pendingInput} onSubmit={(payload) => runAction("answer", payload)} />
+              )}
 
               {state.approvalText && (
                 <div className="codexApproval">
@@ -87,8 +96,8 @@ export const QuickAccess: FC = () => {
                   <div className="codexApprovalBody">{state.approvalText}</div>
                   {state.command && <code className="codexCode">{state.command}</code>}
                   <div className="codexApprovalActions">
-                    <CodexButton variant="primary" onClick={() => runAction("approve")}>Approve</CodexButton>
-                    <CodexButton variant="danger" onClick={() => runAction("deny")}>Deny</CodexButton>
+                    <CodexButton variant="primary" onClick={() => runAction("approve", state.approvalRequest?.id)}>Approve</CodexButton>
+                    <CodexButton variant="danger" onClick={() => runAction("deny", state.approvalRequest?.id)}>Deny</CodexButton>
                   </div>
                 </div>
               )}

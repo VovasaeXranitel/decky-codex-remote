@@ -68,6 +68,7 @@ export const styles = `
 }
 
 .codexTranscriptScroller::-webkit-scrollbar { width: 5px; }
+.codexQam-awaiting .codexTranscriptScroller { height: min(24vh, 180px); min-height: 120px; }
 .codexTranscriptScroller::-webkit-scrollbar-track { background: transparent; }
 .codexTranscriptScroller::-webkit-scrollbar-thumb { background: #4b525d; border-radius: 3px; }
 .codexTranscriptList { display: flex; flex-direction: column; gap: 9px; }
@@ -106,6 +107,11 @@ export const styles = `
 .codexApprovalTitle { color: #f0f1f2; font-size: 11px; font-weight: 650; }
 .codexApprovalBody { color: #c9cbd0; font-size: 11px; line-height: 1.35; overflow-wrap: anywhere; }
 .codexApprovalActions { display: grid; gap: 7px; grid-template-columns: 1fr 1fr; }
+.codexQuestions, .codexQuestion { display: flex; flex-direction: column; gap: 7px; min-width: 0; }
+.codexQuestions { border-top: 1px solid #303640; padding-top: 8px; max-height: 240px; overflow-y: auto; }
+.codexQuestionOption { height: auto; min-height: 34px; padding: 8px; white-space: normal; overflow-wrap: anywhere; text-align: left; justify-content: flex-start; }
+.codexQuestionOption-selected { background: #28333d; border-color: #8b9dad; }
+.codexHistoryLoad { background: transparent; border: 0; color: #aab4c1; padding: 8px; font: inherit; cursor: pointer; }
 
 .codexComposer { display: grid; gap: 7px; grid-template-columns: minmax(0, 1fr) 36px 36px; }
 .codexInput {

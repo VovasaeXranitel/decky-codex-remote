@@ -24,6 +24,8 @@ The plugin is designed to be account-neutral. It does not include an OpenAI API 
 - Native Steam navigation focuses one transcript scroll area: D-pad/stick scroll messages, L1/R1 scroll pages, and Up/Down at the boundaries reach surrounding controls.
 - Transcript follows the latest messages during refresh and streaming until the user scrolls away.
 - Controller-friendly `Approve`, `Deny`, `Pause`, and `Reply` actions.
+- Explicit answers to Codex questions, including choices, custom text, and secret fields.
+- Paginated history; load earlier messages from the transcript or its secondary controller action.
 - Onion-structured Python backend with Decky adapter, application, domain, and infrastructure layers.
 - Direct Codex App Server WebSocket JSON-RPC client in the plugin backend.
 
@@ -39,6 +41,12 @@ Steam Deck Decky plugin
 ```
 
 No separate bridge service is planned.
+
+## Compatibility
+
+Version 0.2.1 targets Codex App Server 0.177.1 and uses `@decky/api` 1.2.0 / `@decky/ui` 5.0.4. The plugin uses Decky's runtime UI exports and retains the API fallback for older loaders. Stable Decky 3.3.1 and beta 4.0.0-pre2 retain the plugin manifest and callable interfaces used here.
+
+Generated-schema contracts, authenticated WebSocket initialization, account/thread reads, and browser UI interactions are tested locally. Current physical Steam Deck navigation still needs a device test; a browser harness is not a SteamOS controller emulator.
 
 ## Install
 
@@ -109,7 +117,7 @@ This is intended for user-owned split VPN setups. Keep Steam, LAN, and private I
 
 OpenAI already supports remote Codex control through the official ChatGPT mobile app and Codex App remote connections flow. A future version of this plugin may add an official relay mode so Steam Deck can connect through the same kind of account-based remote access instead of relying on LAN/VPN connectivity.
 
-This is not implemented yet because OpenAI has not documented a public third-party SDK or API for registering non-ChatGPT clients with the Codex remote relay. Until that exists, Codex Remote uses the documented Codex App Server path.
+The current CLI exposes `codex remote-control start`, `codex remote-control pair`, and host-side `remoteControl/*` RPCs. The source-only [relay prototype](experiments/README.md) verified official ChatGPT device login, an online relay host, and short-lived pairing codes. It does not establish a Steam Deck controller session: a supported third-party controller enrollment/authentication contract has not been identified. Codex Remote therefore continues using the direct App Server connection.
 
 Default port placeholder:
 
@@ -165,6 +173,22 @@ Build the Decky frontend:
 ```bash
 pnpm run build
 ```
+
+Run local tests and type checking:
+
+```bash
+pnpm run test:frontend
+pnpm exec tsc --noEmit
+python -m unittest discover -s tests -p 'test_*.py' -v
+```
+
+To validate against a real Codex executable, install `jsonschema` in your development Python environment and run:
+
+```bash
+python scripts/check_app_server.py --codex-exe /absolute/path/to/codex
+```
+
+This command generates schemas and starts a temporary, signed-out, loopback-only server. It does not use or change your existing Codex account or run a model turn. CI pins the tested upstream package version explicitly.
 
 Create an installable Decky package:
 

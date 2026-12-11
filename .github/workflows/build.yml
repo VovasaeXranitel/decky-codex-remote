@@ -25,6 +25,9 @@ jobs:
       - run: pnpm run test:frontend
       - run: pnpm exec tsc --noEmit
       - run: python -m unittest discover -s tests -p 'test_*.py' -v
+      - run: python -m pip install jsonschema==4.26.0
+      - run: npm install --prefix .downloads/codex-compat --no-save --ignore-scripts @openai/codex@0.177.1
+      - run: python scripts/check_app_server.py --package-root .downloads/codex-compat/node_modules/@openai
       - run: pnpm run package
       - uses: actions/upload-artifact@v4
         with:

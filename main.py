@@ -101,6 +101,10 @@ class Plugin:
         Plugin._client.configure(Plugin._read_settings(self))
         return Plugin._client.select_thread(thread_id)
 
+    async def load_history(self, thread_id: str, cursor: str) -> dict[str, Any]:
+        Plugin._client.configure(Plugin._read_settings(self))
+        return Plugin._client.load_history(thread_id, cursor)
+
     def _settings_path(self) -> Path:
         settings_dir = os.environ.get("DECKY_PLUGIN_SETTINGS_DIR")
         if settings_dir:

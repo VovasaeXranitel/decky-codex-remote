@@ -2,8 +2,10 @@ import unittest
 import threading
 import time
 from typing import Any
+from unittest.mock import patch
 
 from codex_remote.application.codex_session import CodexSession
+from codex_remote.application.app_server_protocol import RpcError
 
 
 class StoredThreadSession(CodexSession):
@@ -12,6 +14,8 @@ class StoredThreadSession(CodexSession):
         self.resumed = False
 
     def _rpc(self, method: str, params: dict[str, Any] | None = None, timeout: float = 6) -> Any:
+        if method == "thread/turns/list":
+            raise RpcError({"code": -32601, "message": "Method not found"})
         if method == "thread/loaded/list":
             return {"data": []}
         if method == "thread/list":
@@ -94,6 +98,8 @@ class BusyThreadSession(CodexSession):
         self.resume_attempts: list[str] = []
 
     def _rpc(self, method: str, params: dict[str, Any] | None = None, timeout: float = 6) -> Any:
+        if method == "thread/turns/list":
+            raise RpcError({"code": -32601, "message": "Method not found"})
         params = params or {}
         if method == "thread/loaded/list":
             return {"data": []}
@@ -132,6 +138,8 @@ class ReadableBusyThreadSession(CodexSession):
         return {"ok": True, "message": "Connected."}
 
     def _rpc(self, method: str, params: dict[str, Any] | None = None, timeout: float = 6) -> Any:
+        if method == "thread/turns/list":
+            raise RpcError({"code": -32601, "message": "Method not found"})
         params = params or {}
         if method == "thread/loaded/list":
             return {"data": ["thread-installer"]}
@@ -220,6 +228,37 @@ class CodexSessionTest(unittest.TestCase):
         self.assertEqual(session.resume_attempts, [])
         self.assertEqual(state["threadId"], "thread-target")
         self.assertEqual(state["thread"], "Target chat")
+
+    def test_receive_loop_retries_a_transient_connection_failure(self) -> None:
+        class RetryingSession(InitializingSession):
+            attempts = 0
+
+            def _connect_socket(self):
+                self.attempts += 1
+                if self.attempts == 1:
+                    raise OSError("temporary disconnect")
+
+        session = RetryingSession()
+        with patch.object(session._stop, "wait", return_value=False):
+            session._run()
+        self.assertEqual(session.attempts, 2)
+
+    def test_inflight_refresh_cannot_restore_previous_chat_after_switch(self) -> None:
+        class SwitchingSession(ReadableBusyThreadSession):
+            def _rpc(self, method, params=None, timeout=6):
+                if method == "thread/read":
+                    self._selection_generation += 1
+                    self._active_thread_id = "new-selection"
+                    self._last_state = {"threadId": "new-selection"}
+                return super()._rpc(method, params, timeout)
+
+        session = SwitchingSession()
+        session._connected = True
+        session._active_thread_id = "thread-target"
+        session._read_only_selection = True
+        session._refresh_snapshot()
+        self.assertEqual(session._last_state["threadId"], "new-selection")
+        self.assertEqual(session._active_thread_id, "new-selection")
 
 
 if __name__ == "__main__":
