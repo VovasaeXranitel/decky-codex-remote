@@ -1,78 +1,70 @@
 # Codex Remote
 
-Decky Loader plugin for controlling a Codex App session from the Steam Deck quick access panel.
+Control Codex from your Steam Deck, without leaving the game.
 
-The plugin is designed to be account-neutral. It does not include an OpenAI API key, does not ship with a developer account, and does not store OpenAI credentials. Each user connects it to their own Codex App Server endpoint.
+[![Latest release](https://img.shields.io/github/v/release/VovasaeXranitel/decky-codex-remote?style=flat-square&color=2f81f7)](https://github.com/VovasaeXranitel/decky-codex-remote/releases/latest) [![Total downloads](https://img.shields.io/github/downloads/VovasaeXranitel/decky-codex-remote/total?style=flat-square&label=downloads&color=238636)](https://github.com/VovasaeXranitel/decky-codex-remote/releases) [![Build](https://img.shields.io/github/actions/workflow/status/VovasaeXranitel/decky-codex-remote/build.yml?branch=main&style=flat-square&label=build)](https://github.com/VovasaeXranitel/decky-codex-remote/actions/workflows/build.yml) [![MIT license](https://img.shields.io/github/license/VovasaeXranitel/decky-codex-remote?style=flat-square&color=8b949e)](https://github.com/VovasaeXranitel/decky-codex-remote/blob/main/LICENSE)
 
-> Alpha status: Codex App Server WebSocket support is currently experimental upstream. This plugin is usable for testing, but the protocol may change.
+**[Download plugin](https://github.com/VovasaeXranitel/decky-codex-remote/releases/latest/download/CodexRemote.zip)** | [Setup](#connect-your-pc) | [Troubleshooting](#troubleshooting) | [Changelog](https://github.com/VovasaeXranitel/decky-codex-remote/blob/main/CHANGELOG.md) | [Report an issue](https://github.com/VovasaeXranitel/decky-codex-remote/issues)
 
-## Features
+A Decky Loader plugin for following Codex conversations, replying, and handling approvals from the Quick Access panel. Connect to your own Codex App Server; no separate bridge service or bundled OpenAI account.
 
-- Codex-style Decky side panel.
-- Compact Chat / Chats / Settings navigation in the Quick Access panel.
-- Dedicated settings pages for Connection, Account, Diagnostics, and Activity.
-- Connection settings for host, port, App Server capability token, LAN scan, and proxy.
-- LAN scan for Codex App Server discovery.
-- Optional `Server URL` mode for remote `ws://` or `wss://` endpoints.
-- Optional HTTP CONNECT proxy mode for split VPN clients such as Hiddify's local mixed proxy.
-- Remote endpoint handling is shared across state refresh, diagnostics, and WebSocket link.
-- Setup diagnostics for endpoint, token, proxy reachability, and VPN tunnel state.
-- ChatGPT device-code login through Codex App Server.
-- Chat picker with user-facing Codex thread names/previews.
-- Current chat/status/task view.
-- Scrollable transcript with structured Codex, user, reasoning, command, tool, file-change, approval, and error cards.
-- Native Steam navigation focuses one transcript scroll area: D-pad/stick scroll messages, L1/R1 scroll pages, and Up/Down at the boundaries reach surrounding controls.
-- Transcript follows the latest messages during refresh and streaming until the user scrolls away.
-- Controller-friendly `Approve`, `Deny`, `Pause`, and `Reply` actions.
-- Explicit answers to Codex questions, including choices, custom text, and secret fields.
-- Paginated history; load earlier messages from the transcript or its secondary controller action.
-- Onion-structured Python backend with Decky adapter, application, domain, and infrastructure layers.
-- Direct Codex App Server WebSocket JSON-RPC client in the plugin backend.
+> **Alpha.** Codex App Server WebSocket support is experimental upstream. Direct connections are supported; account-based ChatGPT relay access is not yet a working plugin mode.
 
-The plugin can connect to Codex App Server, list/read/select threads, send replies, interrupt an active turn, and answer App Server approval requests that are routed to this client.
+The download badge updates automatically and counts release-file downloads across all versions, not unique people or active installations. Badge caching can delay updates.
 
-## Target Connection
+## In The Panel
 
-```text
-Steam Deck Decky plugin
-  -> WebSocket JSON-RPC
-  -> Codex App Server on the user's PC
-  -> the user's Codex App session
-```
+| View | What you can do |
+| --- | --- |
+| **Chat** | Follow streamed replies, reasoning, commands, tool activity, and file changes. Reply, interrupt a turn, and handle approvals or questions. |
+| **Chats** | Switch conversations by title or preview and load earlier messages with paginated history. |
+| **Settings** | Manage connection and account settings, diagnostics, and activity on separate pages. |
 
-No separate bridge service is planned.
-
-## Compatibility
-
-Version 0.2.1 targets Codex App Server 0.177.1 and uses `@decky/api` 1.2.0 / `@decky/ui` 5.0.4. The plugin uses Decky's runtime UI exports and retains the API fallback for older loaders. Stable Decky 3.3.1 and beta 4.0.0-pre2 retain the plugin manifest and callable interfaces used here.
-
-Generated-schema contracts, authenticated WebSocket initialization, account/thread reads, and browser UI interactions are tested locally. Current physical Steam Deck navigation still needs a device test; a browser harness is not a SteamOS controller emulator.
+**Controller navigation:** D-pad or stick scrolls the focused transcript; L1/R1 moves by pages. At the top and bottom, directional navigation returns to the surrounding controls. New messages stay in view until you scroll away.
 
 ## Install
 
-1. Install Decky Loader on the Steam Deck.
-2. Download the latest `CodexRemote.zip` release and extract it.
-3. Copy the extracted `CodexRemote` folder to `/home/deck/homebrew/plugins/CodexRemote`.
-4. Restart Decky Loader.
+You need **Steam Deck with Decky Loader** and **a PC running Codex App Server**.
 
-Restart Decky Loader:
+1. Download [CodexRemote.zip](https://github.com/VovasaeXranitel/decky-codex-remote/releases/latest/download/CodexRemote.zip) and extract it.
+2. Copy the `CodexRemote` folder to `/home/deck/homebrew/plugins/CodexRemote` on the Deck.
+3. Restart Decky Loader, then open **Codex Remote** in the Quick Access menu.
 
 ```bash
 sudo systemctl restart plugin_loader.service
 ```
 
-## User Setup
+<details>
+<summary>Copy from a development machine over SSH</summary>
 
-1. Start Codex App Server on the PC where Codex App is running.
-2. Open the Codex Remote plugin on Steam Deck.
-3. Open `Settings` > `Connection`.
-4. Press `Scan LAN`, or enter the PC host and port manually.
-5. Enter the App Server capability token for the user's own Codex App Server.
-6. Press `Connect`.
-7. Open the `Account` settings page and press `Check account`.
-8. If Codex is not signed in, press `ChatGPT login`, then open the shown URL and enter the shown code.
+With SSH enabled on the Deck, replace `steamdeck` with its hostname or LAN IP:
 
-Windows Firewall example for the default port:
+```bash
+scp -r build/CodexRemote deck@steamdeck:/home/deck/homebrew/plugins/
+```
+
+Then run the Decky restart command above on the Deck.
+
+</details>
+
+## Connect Your PC
+
+```text
+Steam Deck / Decky  -->  WebSocket JSON-RPC  -->  Your PC / Codex App Server
+```
+
+### 1. Start App Server
+
+Create a token file containing a strong random secret on your PC. Replace `/path/to/token.txt` with its actual path, then run:
+
+```bash
+codex app-server --listen ws://0.0.0.0:43871 --ws-auth capability-token --ws-token-file /path/to/token.txt
+```
+
+Keep the PC and Deck on the same trusted LAN and allow inbound TCP **43871** in the PC firewall. See the [official App Server documentation](https://developers.openai.com/codex/app-server) for upstream details.
+
+<details>
+<summary>Windows Firewall rule (administrator PowerShell)</summary>
 
 ```powershell
 New-NetFirewallRule `
@@ -84,160 +76,107 @@ New-NetFirewallRule `
   -Profile Private
 ```
 
-Codex App Server example:
+The rule applies to Private networks. Do not expose an unencrypted `ws://` listener directly to the public internet.
 
-```bash
-codex app-server --listen ws://0.0.0.0:43871 --ws-auth capability-token --ws-token-file /path/to/token.txt
-```
+</details>
 
-Keep the listener on a trusted LAN and use a strong token. Codex Remote requires a token before it will open the WebSocket control channel. LAN scan uses `/readyz` only to discover a reachable App Server; `Connect` validates the token through the WebSocket handshake.
+### 2. Connect On Deck
 
-Codex App Server is documented by OpenAI here: https://developers.openai.com/codex/app-server
+1. Open **Settings > Connection**.
+2. Choose **Scan LAN**, or enter the PC's host and port manually.
+3. Enter the same App Server capability token and press **Connect**.
+4. Open **Settings > Account > Check account**.
+5. If sign-in is needed, choose **ChatGPT login** and open the displayed URL on your phone or PC. Enter the code and complete the official sign-in there.
+6. Select a conversation in **Chats**.
 
-## Remote Endpoint And VPN Proxy
+**Your account stays yours.** App Server owns OpenAI authentication. The plugin does not collect your OpenAI password, API key, browser cookies, or ChatGPT session. It stores connection settings, including the App Server token, so treat that token as a secret. The plugin requires it before opening the control channel; LAN discovery only probes `/readyz`.
 
-For non-LAN setups, `Settings` > `Connection` also supports:
+## Away From Home
 
-- `LAN` / `Remote URL`: connection mode selector. LAN uses host/port and LAN scan; Remote URL uses a full WebSocket endpoint.
-- `Server URL`: a full `ws://...` or `wss://...` Codex App Server endpoint. When this is set, it takes priority over `Host` and `Port`.
-- `Use VPN proxy`: routes diagnostics and WebSocket traffic through an HTTP CONNECT proxy.
-- `Proxy Host` / `Proxy Port`: defaults are `127.0.0.1` and `12334`, matching Hiddify's local mixed proxy.
-- `Settings` > `Diagnostics` > `Run diagnostics` checks endpoint configuration, token presence, proxy reachability, and whether a tunnel interface is up when proxy mode is enabled.
+The Deck must still be able to reach your PC. Signing in to ChatGPT does **not** make a LAN-only endpoint accessible over the internet.
 
-This is intended for user-owned split VPN setups. Keep Steam, LAN, and private IP ranges direct in the VPN client, and route only the remote Codex/OpenAI/relay domains through the VPN.
+| Mode | Availability |
+| --- | --- |
+| **LAN** | Host, port, capability token, and local discovery. |
+| **Remote URL** | Your reachable `ws://` or `wss://` App Server endpoint; an optional HTTP CONNECT proxy is supported. |
+| **ChatGPT relay** | Planned. Host-side prototype only; no end-to-end Deck controller connection yet. |
 
-## Connection Flow
+<details>
+<summary>Remote URL and split-VPN settings</summary>
 
-1. Steam Deck discovers or selects the user's PC.
-2. The plugin connects to Codex App Server with the App Server capability token.
-3. Codex App Server owns ChatGPT/OpenAI authentication.
-4. If sign-in is needed, the plugin starts the official ChatGPT device-code flow and displays the URL/code.
+Under **Settings > Connection**:
 
-## Planned Official Relay Mode
+- **LAN / Remote URL** selects the connection mode. A configured **Server URL** takes priority over host and port.
+- **Use VPN proxy** routes the plugin's diagnostics and WebSocket traffic through an HTTP CONNECT proxy.
+- **Proxy Host / Proxy Port** default to `127.0.0.1:12334`, matching Hiddify's local mixed proxy.
 
-OpenAI already supports remote Codex control through the official ChatGPT mobile app and Codex App remote connections flow. A future version of this plugin may add an official relay mode so Steam Deck can connect through the same kind of account-based remote access instead of relying on LAN/VPN connectivity.
+The proxy setting does not configure system-wide routing. Configure your VPN client separately if you want Steam, LAN, and private IP ranges to remain direct.
 
-The current CLI exposes `codex remote-control start`, `codex remote-control pair`, and host-side `remoteControl/*` RPCs. The source-only [relay prototype](experiments/README.md) verified official ChatGPT device login, an online relay host, and short-lived pairing codes. It does not establish a Steam Deck controller session: a supported third-party controller enrollment/authentication contract has not been identified. Codex Remote therefore continues using the direct App Server connection.
+Use **Settings > Diagnostics > Run diagnostics** to check the endpoint, token presence, proxy reachability, and tunnel state when proxy mode is enabled. A proxy alone does not make an unreachable PC accessible.
 
-Default port placeholder:
+</details>
 
-```text
-43871
-```
+The source-only [relay experiment](https://github.com/VovasaeXranitel/decky-codex-remote/blob/main/experiments/README.md) verified official ChatGPT device login, an online relay host, and short-lived pairing codes. A supported third-party controller enrollment/authentication contract has not been identified. The experiment is not included in the installable ZIP.
 
-The plugin should not ask for an OpenAI username, password, API key, or ChatGPT session. Codex App on the PC owns OpenAI authentication. The Decky plugin only authenticates to the user's own Codex App Server using the App Server capability token.
+## Compatibility
 
-For ChatGPT sign-in, the plugin uses Codex App Server's official device-code flow. The Steam Deck only displays the `verificationUrl` and `userCode`; the actual ChatGPT login happens in the browser on the user's chosen device.
+| Component | 0.2.1 baseline |
+| --- | --- |
+| Codex App Server | Protocol contracts and a credential-free smoke test against **0.177.1**. |
+| Decky Loader | Stable **3.3.1** and beta **4.0.0-pre2** interfaces checked; frontend build/type checks with old and new Decky libraries. |
+| Build dependencies | `@decky/api` **1.2.0**, `@decky/ui` **5.0.4**; older loader API fallback retained. |
+
+Generated-schema contracts, authenticated WebSocket initialization, account/thread reads, and browser UI interactions were tested. Physical controller behavior on the current SteamOS/Decky combination still needs a device test; the browser harness is not a SteamOS controller emulator.
 
 ## Troubleshooting
 
-### LAN scan finds nothing
+Start with **Settings > Diagnostics > Run diagnostics**, then **Test server**.
 
-- Make sure Steam Deck and PC are on the same trusted LAN.
-- Make sure Codex App Server listens on `0.0.0.0`, not only `127.0.0.1`.
-- Open the App Server TCP port in the PC firewall.
-- Try entering the PC LAN IP manually in `Settings` > `Connection`.
-- Scan does not check the token. It only checks `/readyz`.
+| Problem | Check |
+| --- | --- |
+| **LAN scan finds nothing** | Same LAN, no client isolation, App Server listening on `0.0.0.0`, and the TCP port allowed by the firewall. Try the PC's LAN IP manually. Discovery does not validate the token. |
+| **Connection fails** | Match the host, port, and token to the running server. Remote URLs must start with `ws://` or `wss://`; any configured proxy must be running. For `401` / `403`, check or rotate the token. |
+| **ChatGPT login is missing** | Connect first, then use **Settings > Account > Check account**. Login is offered when App Server reports no signed-in ChatGPT account. |
+| **Actions are disabled** | Connect and select a conversation. **Pause** is available only while Codex is working. |
 
-### Connection fails
-
-- Check that the host, port, and token match the running Codex App Server.
-- If using `Server URL`, make sure it starts with `ws://` or `wss://`.
-- If using VPN proxy mode, make sure the local proxy is running and reachable on the configured host/port.
-- Run `Settings` > `Diagnostics` > `Run diagnostics` and fix any failed row before pressing `Connect`.
-- Press `Test server` on the `Diagnostics` page.
-- Restart Codex App Server and press `Connect` on the `Connection` page.
-- If the error is `401` or `403`, rotate/copy the App Server token again.
-
-### ChatGPT login does not appear
-
-- Open `Settings` > `Account`, press `Check account`, then press `ChatGPT login` if Codex App Server reports no ChatGPT account.
-- The plugin does not collect ChatGPT credentials. It only displays the device-code URL/code returned by Codex App Server.
-
-### Buttons look disabled
-
-- Connect to Codex App Server first.
-- Select a chat if there are multiple threads.
-- `Pause` is enabled only while Codex is actively working.
+Still stuck? [Open an issue](https://github.com/VovasaeXranitel/decky-codex-remote/issues/new) with plugin, Decky, and Codex versions plus diagnostics. Remove tokens, pairing codes, and personal chat content before posting logs or screenshots.
 
 ## Development
 
-Install dependencies:
+The backend uses Python's standard library, split into domain, application, and infrastructure layers behind a Decky adapter. The frontend is React/TypeScript using Decky's runtime UI exports.
 
 ```bash
-pnpm install
-```
-
-Build the Decky frontend:
-
-```bash
-pnpm run build
-```
-
-Run local tests and type checking:
-
-```bash
+pnpm install --frozen-lockfile
 pnpm run test:frontend
 pnpm exec tsc --noEmit
 python -m unittest discover -s tests -p 'test_*.py' -v
+pnpm run build
 ```
 
-To validate against a real Codex executable, install `jsonschema` in your development Python environment and run:
+<details>
+<summary>Real-server checks, packaging, and local preview</summary>
+
+For upstream contract checks, install the development-only schema validator and run:
 
 ```bash
+python -m pip install jsonschema==4.26.0
 python scripts/check_app_server.py --codex-exe /absolute/path/to/codex
 ```
 
-This command generates schemas and starts a temporary, signed-out, loopback-only server. It does not use or change your existing Codex account or run a model turn. CI pins the tested upstream package version explicitly.
+The script generates schemas and starts a temporary, signed-out, loopback-only server. It does not use or change your existing Codex account or run a model turn. CI pins the tested upstream package version explicitly. Schema-dependent unit tests are skipped unless `CODEX_SCHEMA_DIR` points to generated schemas; this script runs them with that directory set.
 
-Create an installable Decky package:
+Package on Windows with PowerShell:
 
 ```powershell
 pnpm run package
 ```
 
-The package command creates:
+Output: `build/CodexRemote/` and `build/CodexRemote.zip`. Only runtime files are included, not tests, experiments, credentials, or preview assets.
 
-```text
-build/CodexRemote/
-build/CodexRemote.zip
-```
+The optional `preview/index.html` is for desktop UI iteration, not SteamOS emulation, and is excluded from the package.
 
-The installable folder includes only the runtime files Decky needs:
+</details>
 
-```text
-plugin.json
-package.json
-main.py
-codex_app_client.py
-codex_remote/
-README.md
-LICENSE
-dist/index.js
-```
+## License
 
-## Manual Install On Steam Deck
-
-Copy the packaged folder to the Decky plugins directory:
-
-```bash
-scp -r build/CodexRemote deck@steamdeck:/home/deck/homebrew/plugins/
-```
-
-Restart Decky Loader:
-
-```bash
-systemctl --user restart plugin_loader.service
-```
-
-After restart, the plugin should appear in the Decky quick access menu.
-
-## Local Preview
-
-The optional browser preview is for desktop UI iteration only:
-
-```text
-preview/index.html
-```
-
-It is not included in the Decky package.
+[MIT](https://github.com/VovasaeXranitel/decky-codex-remote/blob/main/LICENSE). Independent community project; not affiliated with OpenAI or Valve.
