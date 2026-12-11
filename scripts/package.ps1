@@ -9,8 +9,16 @@ $zipPath = Join-Path $buildRoot "$pluginName.zip"
 Set-Location $root
 
 pnpm run build
+if ($LASTEXITCODE -ne 0) {
+  throw "Frontend build failed."
+}
 
 if (Test-Path $packageRoot) {
+  $resolvedPackageRoot = (Resolve-Path -LiteralPath $packageRoot).Path
+  $expectedPackageRoot = [System.IO.Path]::GetFullPath((Join-Path $root "build/CodexRemote"))
+  if ($resolvedPackageRoot -ne $expectedPackageRoot) {
+    throw "Unexpected package directory: $resolvedPackageRoot"
+  }
   Remove-Item -LiteralPath $packageRoot -Recurse -Force
 }
 
@@ -43,6 +51,9 @@ with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as archive:
         if path.is_file():
             archive.write(path, path.relative_to(package_root.parent).as_posix())
 "@ | python -
+if ($LASTEXITCODE -ne 0) {
+  throw "ZIP packaging failed."
+}
 
 Write-Host "Packaged $pluginName at $packageRoot"
 Write-Host "Zip: $zipPath"

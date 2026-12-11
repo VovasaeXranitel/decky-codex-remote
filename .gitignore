@@ -10,5 +10,6 @@ codex-app-server.log
 __pycache__/
 *.pyc
 preview/*.png
+output/
 package-lock.json
 yarn.lock

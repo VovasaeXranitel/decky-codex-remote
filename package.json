@@ -1,12 +1,14 @@
 {
   "name": "codex-remote-decky",
-  "version": "0.1.35",
+  "version": "0.2.0",
+  "repository": "https://github.com/VovasaeXranitel/decky-codex-remote",
   "description": "Decky Loader plugin for controlling Codex App from Steam Deck.",
   "type": "module",
   "license": "MIT",
   "packageManager": "pnpm@9.15.9",
   "scripts": {
     "build": "node node_modules/rollup/dist/bin/rollup -c",
+    "test:frontend": "node --experimental-strip-types --test tests/*-logic.test.ts",
     "watch": "node node_modules/rollup/dist/bin/rollup -c -w",
     "package": "powershell -ExecutionPolicy Bypass -File scripts/package.ps1"
   },

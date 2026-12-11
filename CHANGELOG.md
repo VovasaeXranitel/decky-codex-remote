@@ -1,5 +1,44 @@
 # Changelog
 
+## 0.2.0 - 2026-12-11
+
+Complete controller navigation around the conversation.
+
+- Hand top-boundary focus directly from the transcript to the active-chat selector.
+- Keep directional scrolling inside the transcript while content remains available.
+- Preserve bottom-boundary navigation to the composer and panel actions.
+- Cover native transcript focus and explicit top-boundary handoff with regression tests.
+- Include the repository URL in the packaged manifest so DeckyHub can identify installations and offer updates (issue #1).
+
+## 0.1.38 - 2026-08-11
+
+Restore controller navigation around the transcript.
+
+- Consume directional input only while the transcript can scroll in that direction.
+- Return Up, Down, Left, and Right to Steam Navigation at transcript boundaries.
+- Allow controller focus to leave the bottom of the chat and reach the composer and navigation controls.
+- Add regression coverage for top and bottom boundary behavior.
+
+## 0.1.37 - 2026-08-11
+
+Fix physical Steam Deck navigation and chat selection.
+
+- Register the transcript as a native Steam Navigation focus target so D-pad, sticks, and controller buttons can scroll it.
+- Open explicitly selected chats through `thread/read` without waiting for or stealing another Codex client's writer lock.
+- Keep a busy desktop chat selected for reading instead of falling back to the first loaded chat.
+- Add regressions for native transcript focus and read-only busy-chat selection.
+
+## 0.1.36 - 2026-08-10
+
+Rebuild the Steam Deck frontend around chat and controller input.
+
+- Reduce the Quick Access panel to the active chat, transcript, approvals, composer, chat picker, and settings action.
+- Move connection, account, diagnostics, and activity into a dedicated Decky settings route.
+- Make the real transcript overflow element the only focus target for message scrolling.
+- Add D-pad/stick line scrolling, L1/R1 page scrolling, wheel/trackpad support, native touch scrolling, and streaming tail follow.
+- Split the frontend monolith into focused model, API, controller, component, panel, route, and style modules.
+- Add regression tests for controller scroll distances and tail-follow behavior.
+
 ## 0.1.35 - 2026-08-10
 
 Complete the Codex App Server connection handshake.

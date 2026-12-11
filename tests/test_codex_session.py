@@ -122,6 +122,45 @@ class BusyThreadSession(CodexSession):
         raise AssertionError(f"Unexpected RPC method: {method}")
 
 
+class ReadableBusyThreadSession(CodexSession):
+    def __init__(self) -> None:
+        super().__init__()
+        self.resume_attempts: list[str] = []
+
+    def connect(self) -> dict[str, Any]:
+        self._connected = True
+        return {"ok": True, "message": "Connected."}
+
+    def _rpc(self, method: str, params: dict[str, Any] | None = None, timeout: float = 6) -> Any:
+        params = params or {}
+        if method == "thread/loaded/list":
+            return {"data": ["thread-installer"]}
+        if method == "thread/list":
+            return {
+                "data": [
+                    {"id": "thread-target", "name": "Target chat", "status": {"type": "notLoaded"}, "turns": []},
+                    {"id": "thread-installer", "name": "Installer", "status": {"type": "idle"}, "turns": []},
+                ]
+            }
+        if method == "thread/resume":
+            thread_id = str(params.get("threadId"))
+            self.resume_attempts.append(thread_id)
+            if thread_id == "thread-target":
+                raise RuntimeError("thread already has an active writer")
+            return {"thread": {"id": thread_id}}
+        if method == "thread/read":
+            thread_id = str(params.get("threadId"))
+            return {
+                "thread": {
+                    "id": thread_id,
+                    "name": "Target chat" if thread_id == "thread-target" else "Installer",
+                    "status": {"type": "active" if thread_id == "thread-target" else "idle"},
+                    "turns": [],
+                }
+            }
+        raise AssertionError(f"Unexpected RPC method: {method}")
+
+
 class CodexSessionTest(unittest.TestCase):
     def test_state_starts_offline_connection_without_waiting(self) -> None:
         session = OfflineSession()
@@ -172,6 +211,15 @@ class CodexSessionTest(unittest.TestCase):
         self.assertEqual(session.resume_attempts, ["thread-busy", "thread-free"])
         self.assertEqual(session._last_state["threadId"], "thread-free")
         self.assertEqual(session._last_state["thread"], "Deck chat")
+
+    def test_select_thread_keeps_busy_chat_selected_for_reading(self) -> None:
+        session = ReadableBusyThreadSession()
+
+        state = session.select_thread("thread-target")
+
+        self.assertEqual(session.resume_attempts, [])
+        self.assertEqual(state["threadId"], "thread-target")
+        self.assertEqual(state["thread"], "Target chat")
 
 
 if __name__ == "__main__":

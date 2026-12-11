@@ -1,14 +1,17 @@
-# Codex Remote v0.1.35
+# Codex Remote v0.2.0
 
-Complete Codex App Server handshake.
+A focused chat panel, dedicated settings, and Steam Deck controller navigation.
 
 ## Highlights
 
-- Sends the required `initialized` notification after `initialize`.
-- Prevents the App Server from resetting a successfully opened WebSocket session.
-- Skips chats currently owned by another Codex client and opens the first available chat.
-- Keeps the responsive offline controls and persisted-chat fixes from v0.1.34.
-- Adds regression coverage for initialization message ordering.
+- Keep the Quick Access panel focused on the chat, composer, approvals, and Chat / Chats / Settings navigation.
+- Move connection, account, diagnostics, and activity into a dedicated settings screen.
+- D-pad and stick input scroll the transcript while content remains available.
+- L1/R1 scroll by most of a page; touch and wheel input use the same transcript.
+- Up at the first message explicitly focuses the active-chat selector.
+- Down at the latest message reaches the composer and panel actions.
+- Explicitly selected chats open for reading without first acquiring another Codex client's writer lock.
+- Include `repository` in the packaged `package.json` so DeckyHub can identify the plugin and offer updates. Resolves issue #1.
 
 ## Install
 
@@ -26,4 +29,4 @@ sudo systemctl restart plugin_loader.service
 
 ## Notes
 
-This is an alpha release. Codex App Server WebSocket support is experimental upstream, so expect protocol changes.
+This is an alpha release. Codex App Server WebSocket support is experimental upstream, so protocol changes may require plugin updates.

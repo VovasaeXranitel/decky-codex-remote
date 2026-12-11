@@ -9,8 +9,9 @@ The plugin is designed to be account-neutral. It does not include an OpenAI API 
 ## Features
 
 - Codex-style Decky side panel.
-- Compact pages for Remote, Chats, Auth, Setup, and Log with persistent bottom navigation.
-- Secure setup mode for host, port, App Server capability token, LAN scan, and diagnostics.
+- Compact Chat / Chats / Settings navigation in the Quick Access panel.
+- Dedicated settings pages for Connection, Account, Diagnostics, and Activity.
+- Connection settings for host, port, App Server capability token, LAN scan, and proxy.
 - LAN scan for Codex App Server discovery.
 - Optional `Server URL` mode for remote `ws://` or `wss://` endpoints.
 - Optional HTTP CONNECT proxy mode for split VPN clients such as Hiddify's local mixed proxy.
@@ -20,8 +21,8 @@ The plugin is designed to be account-neutral. It does not include an OpenAI API 
 - Chat picker with user-facing Codex thread names/previews.
 - Current chat/status/task view.
 - Scrollable transcript with structured Codex, user, reasoning, command, tool, file-change, approval, and error cards.
-- Native Decky transcript scrolling with focusable transcript cards that scroll into view during gamepad navigation.
-- Transcript auto-scrolls to the latest message during refresh and streaming.
+- Native Steam navigation focuses one transcript scroll area: D-pad/stick scroll messages, L1/R1 scroll pages, and Up/Down at the boundaries reach surrounding controls.
+- Transcript follows the latest messages during refresh and streaming until the user scrolls away.
 - Controller-friendly `Approve`, `Deny`, `Pause`, and `Reply` actions.
 - Onion-structured Python backend with Decky adapter, application, domain, and infrastructure layers.
 - Direct Codex App Server WebSocket JSON-RPC client in the plugin backend.
@@ -56,12 +57,12 @@ sudo systemctl restart plugin_loader.service
 
 1. Start Codex App Server on the PC where Codex App is running.
 2. Open the Codex Remote plugin on Steam Deck.
-3. Open the `Setup` page.
-4. Press `Scan`, or enter the PC host and port manually on the `Setup` page.
+3. Open `Settings` > `Connection`.
+4. Press `Scan LAN`, or enter the PC host and port manually.
 5. Enter the App Server capability token for the user's own Codex App Server.
-6. Press `Link`.
-7. Open the `Auth` page and press `Check`.
-8. If Codex is not signed in, press `Login`, then open the shown URL and enter the shown code.
+6. Press `Connect`.
+7. Open the `Account` settings page and press `Check account`.
+8. If Codex is not signed in, press `ChatGPT login`, then open the shown URL and enter the shown code.
 
 Windows Firewall example for the default port:
 
@@ -81,19 +82,19 @@ Codex App Server example:
 codex app-server --listen ws://0.0.0.0:43871 --ws-auth capability-token --ws-token-file /path/to/token.txt
 ```
 
-Keep the listener on a trusted LAN and use a strong token. Codex Remote requires a token before it will open the WebSocket control channel. LAN scan uses `/readyz` only to discover a reachable App Server; `Link` validates the token through the WebSocket handshake.
+Keep the listener on a trusted LAN and use a strong token. Codex Remote requires a token before it will open the WebSocket control channel. LAN scan uses `/readyz` only to discover a reachable App Server; `Connect` validates the token through the WebSocket handshake.
 
 Codex App Server is documented by OpenAI here: https://developers.openai.com/codex/app-server
 
 ## Remote Endpoint And VPN Proxy
 
-For non-LAN setups, the `Setup` page also supports:
+For non-LAN setups, `Settings` > `Connection` also supports:
 
 - `LAN` / `Remote URL`: connection mode selector. LAN uses host/port and LAN scan; Remote URL uses a full WebSocket endpoint.
 - `Server URL`: a full `ws://...` or `wss://...` Codex App Server endpoint. When this is set, it takes priority over `Host` and `Port`.
 - `Use VPN proxy`: routes diagnostics and WebSocket traffic through an HTTP CONNECT proxy.
 - `Proxy Host` / `Proxy Port`: defaults are `127.0.0.1` and `12334`, matching Hiddify's local mixed proxy.
-- `Diagnose`: checks endpoint configuration, token presence, proxy reachability, and whether a tunnel interface is up when proxy mode is enabled.
+- `Settings` > `Diagnostics` > `Run diagnostics` checks endpoint configuration, token presence, proxy reachability, and whether a tunnel interface is up when proxy mode is enabled.
 
 This is intended for user-owned split VPN setups. Keep Steam, LAN, and private IP ranges direct in the VPN client, and route only the remote Codex/OpenAI/relay domains through the VPN.
 
@@ -127,22 +128,22 @@ For ChatGPT sign-in, the plugin uses Codex App Server's official device-code flo
 - Make sure Steam Deck and PC are on the same trusted LAN.
 - Make sure Codex App Server listens on `0.0.0.0`, not only `127.0.0.1`.
 - Open the App Server TCP port in the PC firewall.
-- Try entering the PC LAN IP manually on the `Setup` page.
+- Try entering the PC LAN IP manually in `Settings` > `Connection`.
 - Scan does not check the token. It only checks `/readyz`.
 
-### Link fails
+### Connection fails
 
 - Check that the host, port, and token match the running Codex App Server.
 - If using `Server URL`, make sure it starts with `ws://` or `wss://`.
 - If using VPN proxy mode, make sure the local proxy is running and reachable on the configured host/port.
-- Press `Diagnose` on the `Setup` page and fix any failed row before pressing `Link`.
-- Press `Check` on the `Setup` page.
-- Restart Codex App Server and press `Sync`.
+- Run `Settings` > `Diagnostics` > `Run diagnostics` and fix any failed row before pressing `Connect`.
+- Press `Test server` on the `Diagnostics` page.
+- Restart Codex App Server and press `Connect` on the `Connection` page.
 - If the error is `401` or `403`, rotate/copy the App Server token again.
 
 ### ChatGPT login does not appear
 
-- Open the `Auth` page, press `Check`, then press `Login` if Codex App Server reports no ChatGPT account.
+- Open `Settings` > `Account`, press `Check account`, then press `ChatGPT login` if Codex App Server reports no ChatGPT account.
 - The plugin does not collect ChatGPT credentials. It only displays the device-code URL/code returned by Codex App Server.
 
 ### Buttons look disabled

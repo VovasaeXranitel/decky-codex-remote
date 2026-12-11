@@ -138,7 +138,7 @@ class CodexSession:
             self._active_thread_id = selected_id
             self._active_turn_id = None
             self._pending_approval = None
-        self._refresh_snapshot()
+        self._refresh_snapshot(resume_unloaded=False)
         return self.state()
 
     def account(self) -> dict[str, Any]:
@@ -327,7 +327,7 @@ class CodexSession:
             plan = params.get("planType")
             self._add_event("event", "Account", f"{mode}{f' ({plan})' if plan else ''}", "completed")
 
-    def _refresh_snapshot(self, force: bool = False) -> None:
+    def _refresh_snapshot(self, force: bool = False, resume_unloaded: bool = True) -> None:
         if not force and not self._connected:
             return
         try:
@@ -365,6 +365,9 @@ class CodexSession:
             thread_id = None
             for candidate_id in candidate_ids:
                 if candidate_id in loaded_ids:
+                    thread_id = candidate_id
+                    break
+                if not resume_unloaded and candidate_id == self._active_thread_id:
                     thread_id = candidate_id
                     break
                 try:
