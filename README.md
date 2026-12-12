@@ -10,7 +10,15 @@ A Decky Loader plugin for following Codex conversations, replying, and handling 
 
 > **Alpha.** Codex App Server WebSocket support is experimental upstream. Direct connections are supported; account-based ChatGPT relay access is not yet a working plugin mode.
 
-The download badge updates automatically and counts release-file downloads across all versions, not unique people or active installations. Badge caching can delay updates.
+The download badge updates automatically through [Shields.io](https://shields.io/badges/git-hub-downloads-all-assets-all-releases), using GitHub release statistics. It counts release-file downloads across all versions, not unique people or active installations. Badge caching can delay updates; no manual README edits are needed to refresh the count.
+
+## Screenshots
+
+| Conversation and tools | Chat picker | Command approval |
+| :---: | :---: | :---: |
+| <img src="https://raw.githubusercontent.com/VovasaeXranitel/decky-codex-remote/main/docs/screenshots/chat-0.2.1.png" width="240" alt="Codex Remote 0.2.1 conversation preview with messages, command output, and file changes"> | <img src="https://raw.githubusercontent.com/VovasaeXranitel/decky-codex-remote/main/docs/screenshots/chats-0.2.1.png" width="240" alt="Codex Remote 0.2.1 chat picker preview with named conversations"> | <img src="https://raw.githubusercontent.com/VovasaeXranitel/decky-codex-remote/main/docs/screenshots/approval-0.2.1.png" width="240" alt="Codex Remote 0.2.1 command approval preview with Approve and Deny actions"> |
+
+Captured from the **0.2.1 frontend**, using a 320 px panel, sample conversations, and simulated Decky UI bindings in a browser. These are **not Steam Deck device captures**; SteamOS fonts, shell, and focus styling may differ. [Capture details](https://github.com/VovasaeXranitel/decky-codex-remote/blob/main/docs/screenshots/README.md).
 
 ## In The Panel
 
@@ -179,4 +187,12 @@ The optional `preview/index.html` is for desktop UI iteration, not SteamOS emula
 
 ## License
 
-[MIT](https://github.com/VovasaeXranitel/decky-codex-remote/blob/main/LICENSE). Independent community project; not affiliated with OpenAI or Valve.
+[MIT](https://github.com/VovasaeXranitel/decky-codex-remote/blob/main/LICENSE) for this plugin. Independent community project; not affiliated with OpenAI or Valve.
+
+### Credits And Upstream
+
+**Codex and the ChatGPT remote-control service are developed by OpenAI.** Our relay prototype is an integration experiment, not a separate relay implementation or an OpenAI-endorsed client. See OpenAI's [remote connections documentation](https://learn.chatgpt.com/docs/remote-connections).
+
+OpenAI publishes the [Codex CLI and host-side remote-control code](https://github.com/openai/codex/tree/rust-v0.177.1/codex-rs/app-server-transport/src/transport/remote_control) under [Apache License 2.0](https://github.com/openai/codex/blob/rust-v0.177.1/LICENSE), with its own [copyright and third-party notices](https://github.com/openai/codex/blob/rust-v0.177.1/NOTICE). That does not establish that the hosted relay service itself is open source or available to self-host.
+
+The plugin ZIP does not bundle Codex, and the source-only probe calls a separately installed Codex executable. If Codex source or binaries are redistributed in a future version, their applicable license and notice requirements must be preserved; this project's MIT license does not replace them.
