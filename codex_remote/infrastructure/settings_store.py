@@ -20,7 +20,12 @@ class SettingsStore:
         except Exception:
             return dict(DEFAULT_SETTINGS)
 
-        return normalize_settings(saved)
+        if not isinstance(saved, dict):
+            return dict(DEFAULT_SETTINGS)
+        normalized = normalize_settings(saved)
+        if saved != normalized:
+            self.write(normalized)
+        return normalized
 
     def write(self, settings: Mapping[str, Any]) -> dict[str, Any]:
         normalized = normalize_settings(settings)

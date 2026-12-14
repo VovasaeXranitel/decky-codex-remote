@@ -175,11 +175,10 @@ export const styles = `
 .codexSettingsPage { display: flex; flex-direction: column; gap: 8px; }
 .codexSettingsActions { display: flex; flex-wrap: wrap; gap: 7px; }
 .codexSettingsActions .codexButton { min-width: 112px; }
-.codexMode { display: grid; gap: 7px; grid-template-columns: 1fr 1fr; }
-.codexMode .codexButton-active { background: #272d36; border-color: #5a6473; color: #fff; }
+.codexButton-active { background: #272d36; border-color: #5a6473; color: #fff; }
 .codexEndpoint { color: #8f96a0; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 11px; overflow-wrap: anywhere; }
 .codexNotice { border-left: 2px solid #c5aa5c; color: #c8cbd0; font-size: 11px; line-height: 1.35; padding: 5px 8px; }
-.codexDeviceList, .codexDiagnosticList, .codexActivityList { display: flex; flex-direction: column; gap: 7px; }
+.codexDiagnosticList, .codexActivityList { display: flex; flex-direction: column; gap: 7px; }
 .codexDiagnosticRow { align-items: flex-start; border-bottom: 1px solid rgba(255,255,255,.08); display: grid; gap: 8px; grid-template-columns: auto minmax(0, 1fr); padding: 7px 0; }
 .codexDiagnosticLabel { color: #e7e8ea; font-size: 12px; font-weight: 600; }
 .codexDiagnosticMessage, .codexMuted { color: #9097a1; font-size: 11px; line-height: 1.35; }

@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.3.0-relay.4 - 2026-12-15
+
+- Load the Linux system CA bundle in Decky's embedded Python for HTTPS and WSS while retaining certificate and hostname verification.
+- Restore system library paths for OpenSSL subprocesses launched from Decky's frozen Python runtime.
+- Expose recent session errors in the activity messages even when the initial chat refresh fails.
+- Reassemble fragmented WebSocket messages, preserve partial reads across socket timeouts, and accept binary JSON relay envelopes. Verified against the working desktop host with 15 chats and a large transcript.
+- Add browser login, separate controller authorization, device-key proofs, pairing and PC selection on Deck.
+- Carry the existing chat/session protocol through a protocol-v3 relay stream, with bounded chunk assembly and a new stream on reconnect.
+- Make ChatGPT Relay the only connection method. Remove LAN discovery, direct URLs, capability tokens, HTTP proxy settings and host-side login controls.
+- Migrate saved settings to PC selection and live updates, preserving the separate Relay identity with restricted file permissions.
+- Add real Deck/host test harnesses and tests for callback identity, token binding, chunk routing, stream gaps and credential redaction.
+- Verify a real model reply and reconnect from SteamOS using Codex 0.177.1. The relay protocol is unofficial and the Linux file-backed key is experimental.
+
 ## 0.2.1 - 2026-12-11
 
 Update core compatibility with Codex App Server 0.177.1 and current Decky APIs.

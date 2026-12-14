@@ -2,6 +2,7 @@ import base64
 import hashlib
 import json
 import os
+import re
 import socket
 import ssl
 import struct
@@ -9,8 +10,11 @@ from collections.abc import Callable
 from typing import Any
 from urllib.parse import urlparse
 
+from .tls import client_tls_context
+
 
 SocketLike = socket.socket | ssl.SSLSocket
+MAX_WEBSOCKET_MESSAGE = 100 * 1024 * 1024
 
 
 class WebSocketTransport:
@@ -21,15 +25,18 @@ class WebSocketTransport:
     ) -> None:
         self._sock = sock
         self._mask_provider = mask_provider or (lambda: os.urandom(4))
+        self._incoming = bytearray()
+        self._fragment = bytearray()
+        self._fragment_opcode: int | None = None
 
     @property
     def sock(self) -> SocketLike | None:
         return self._sock
 
-    def connect(self, host: str, port: str, token: str = "", proxy: dict[str, str] | None = None) -> None:
-        self.connect_url(f"ws://{host}:{port}/", token, proxy)
-
-    def connect_url(self, url: str, token: str = "", proxy: dict[str, str] | None = None) -> None:
+    def connect_url(self, url: str, token: str = "", *, headers: dict[str, str] | None = None) -> None:
+        self._incoming.clear()
+        self._fragment.clear()
+        self._fragment_opcode = None
         parsed = urlparse(url)
         if parsed.scheme not in {"ws", "wss"}:
             raise ValueError("WebSocket endpoint must start with ws:// or wss://.")
@@ -40,35 +47,26 @@ class WebSocketTransport:
         path = parsed.path or "/"
         if parsed.query:
             path = f"{path}?{parsed.query}"
-        raw = self._open_socket(host, port_number, parsed.scheme == "wss", proxy)
-        self._handshake(raw, host, port_number, path, token)
-        raw.settimeout(1)
-        self._sock = raw
+        raw = self._open_socket(host, port_number, parsed.scheme == "wss")
+        try:
+            self._handshake(raw, host, port_number, path, token, headers)
+            raw.settimeout(1)
+            self._sock = raw
+        except Exception:
+            raw.close()
+            raise
 
-    def _open_socket(self, host: str, port: int, use_tls: bool, proxy: dict[str, str] | None) -> SocketLike:
-        if proxy and proxy.get("host") and proxy.get("port"):
-            raw = socket.create_connection((proxy["host"], int(proxy["port"])), timeout=5)
-            self._connect_proxy(raw, host, port)
-        else:
-            raw = socket.create_connection((host, port), timeout=5)
+    def _open_socket(self, host: str, port: int, use_tls: bool) -> SocketLike:
+        raw = socket.create_connection((host, port), timeout=5)
         if use_tls:
-            context = ssl.create_default_context()
-            return context.wrap_socket(raw, server_hostname=host)
+            try:
+                return client_tls_context().wrap_socket(raw, server_hostname=host)
+            except Exception:
+                raw.close()
+                raise
         return raw
 
-    def _connect_proxy(self, sock: socket.socket, host: str, port: int) -> None:
-        request_head = (
-            f"CONNECT {host}:{port} HTTP/1.1\r\n"
-            f"Host: {host}:{port}\r\n"
-            "Proxy-Connection: Keep-Alive\r\n\r\n"
-        )
-        sock.sendall(request_head.encode("ascii"))
-        response = self._read_http_head(sock, "Proxy CONNECT failed.", "Proxy CONNECT response too large.")
-        status_line = response.split(b"\r\n", 1)[0].decode("iso-8859-1")
-        if " 200 " not in status_line:
-            raise RuntimeError(f"Proxy CONNECT failed: {status_line}")
-
-    def _handshake(self, raw: SocketLike, host: str, port_number: int, path: str, token: str) -> None:
+    def _handshake(self, raw: SocketLike, host: str, port_number: int, path: str, token: str, extra_headers: dict[str, str] | None = None) -> None:
         key = base64.b64encode(os.urandom(16)).decode("ascii")
         headers = [
             f"GET {path} HTTP/1.1",
@@ -79,14 +77,23 @@ class WebSocketTransport:
             "Sec-WebSocket-Version: 13",
         ]
         if token:
+            if any(ord(char) < 32 or ord(char) > 126 for char in token):
+                raise ValueError("Invalid WebSocket authorization token.")
             headers.append(f"Authorization: Bearer {token}")
+        reserved = {"host", "upgrade", "connection", "authorization", "sec-websocket-key", "sec-websocket-version", "sec-websocket-extensions", "sec-websocket-protocol"}
+        for name, value in (extra_headers or {}).items():
+            if not re.fullmatch(r"[!#$%&'*+.^_`|~0-9A-Za-z-]+", name) or name.lower() in reserved:
+                raise ValueError("Invalid or reserved WebSocket header name.")
+            if any(ord(char) < 32 or ord(char) > 126 for char in value):
+                raise ValueError("Invalid WebSocket header value.")
+            headers.append(f"{name}: {value}")
         raw.sendall(("\r\n".join(headers) + "\r\n\r\n").encode("ascii"))
         response = self._read_http_head(raw, "WebSocket handshake failed.", "WebSocket handshake response too large.")
         head = response.split(b"\r\n\r\n", 1)[0].decode("iso-8859-1")
         if " 101 " not in head.split("\r\n", 1)[0]:
             status_line = head.split("\r\n", 1)[0]
             if " 401 " in status_line or " 403 " in status_line:
-                raise RuntimeError(f"{status_line}. Check the App Server token.")
+                raise RuntimeError(f"{status_line}. Check ChatGPT Relay authorization.")
             raise RuntimeError(status_line)
         accept = base64.b64encode(hashlib.sha1((key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").encode("ascii")).digest()).decode("ascii")
         if accept.lower() not in head.lower():
@@ -150,31 +157,70 @@ class WebSocketTransport:
         sock.sendall(bytes(header) + masked)
 
     def read_frame(self) -> tuple[int, bytes]:
-        sock = self._require_socket()
-        first = self._read_exact(sock, 2)
-        opcode = first[0] & 0x0F
-        masked = bool(first[1] & 0x80)
-        length = first[1] & 0x7F
+        while True:
+            final, opcode, payload = self._read_wire_frame()
+            if opcode in {0x8, 0x9, 0xA}:
+                return opcode, payload
+            if opcode == 0:
+                if self._fragment_opcode is None:
+                    raise RuntimeError("Unexpected WebSocket continuation frame.")
+            elif self._fragment_opcode is not None:
+                raise RuntimeError("WebSocket message interrupted by a new data frame.")
+            elif final:
+                return opcode, payload
+            else:
+                self._fragment_opcode = opcode
+            if len(self._fragment) + len(payload) > MAX_WEBSOCKET_MESSAGE:
+                raise ValueError("WebSocket message exceeds size limit.")
+            self._fragment.extend(payload)
+            if final:
+                result = self._fragment_opcode, bytes(self._fragment)
+                self._fragment.clear()
+                self._fragment_opcode = None
+                return result
+
+    def _read_wire_frame(self) -> tuple[bool, int, bytes]:
+        self._fill_incoming(2)
+        final = bool(self._incoming[0] & 0x80)
+        opcode = self._incoming[0] & 0x0F
+        if self._incoming[0] & 0x70 or opcode not in {0, 1, 2, 8, 9, 10}:
+            raise RuntimeError("Invalid or unsupported WebSocket frame flags.")
+        masked = bool(self._incoming[1] & 0x80)
+        length = self._incoming[1] & 0x7F
+        offset = 2
         if length == 126:
-            length = struct.unpack("!H", self._read_exact(sock, 2))[0]
+            self._fill_incoming(4)
+            length = struct.unpack("!H", self._incoming[2:4])[0]
+            offset = 4
         elif length == 127:
-            length = struct.unpack("!Q", self._read_exact(sock, 8))[0]
-        mask = self._read_exact(sock, 4) if masked else b""
-        payload = self._read_exact(sock, length) if length else b""
+            self._fill_incoming(10)
+            length = struct.unpack("!Q", self._incoming[2:10])[0]
+            offset = 10
+        if length > MAX_WEBSOCKET_MESSAGE:
+            raise ValueError("WebSocket frame exceeds size limit.")
+        if opcode in {8, 9, 10} and (not final or length > 125):
+            raise RuntimeError("Invalid WebSocket control frame.")
+        if masked:
+            self._fill_incoming(offset + 4)
+            mask = self._incoming[offset:offset + 4]
+            offset += 4
+        self._fill_incoming(offset + length)
+        payload = bytes(self._incoming[offset:offset + length])
+        del self._incoming[:offset + length]
         if masked:
             payload = bytes(byte ^ mask[index % 4] for index, byte in enumerate(payload))
-        return opcode, payload
+        return final, opcode, payload
 
     def _require_socket(self) -> SocketLike:
         if not self._sock:
             raise RuntimeError("Socket is not connected.")
         return self._sock
 
-    def _read_exact(self, sock: SocketLike, count: int) -> bytes:
-        chunks = bytearray()
-        while len(chunks) < count:
-            chunk = sock.recv(count - len(chunks))
+    def _fill_incoming(self, count: int) -> None:
+        sock = self._require_socket()
+        while len(self._incoming) < count:
+            chunk = sock.recv(min(65536, count - len(self._incoming)))
             if not chunk:
                 raise RuntimeError("Socket closed.")
-            chunks.extend(chunk)
-        return bytes(chunks)
+            # Keep partial headers and payloads across socket timeouts.
+            self._incoming.extend(chunk)

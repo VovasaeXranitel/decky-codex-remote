@@ -54,38 +54,18 @@ export type CodexThread = {
   updatedAt?: number;
 };
 
-export type Settings = {
-  host: string;
-  port: string;
-  serverUrl: string;
-  token: string;
-  autoRefresh: boolean;
-  proxyEnabled: boolean;
-  proxyHost: string;
-  proxyPort: string;
-};
+export type Settings = { relayEnvironmentId: string; autoRefresh: boolean };
 
 export type ConnectionCheck = { ok: boolean; message: string };
 
-export type DiscoveredDevice = {
-  host: string;
-  port: string;
-  label: string;
+export type RelayInfo = ConnectionCheck & {
+  hasAccount: boolean;
+  authorized: boolean;
+  waitingForBrowser: boolean;
+  authorizationUrl: string;
+  keyStorage: string;
 };
-
-export type ScanResult = ConnectionCheck & { devices: DiscoveredDevice[] };
-
-export type AccountInfo = ConnectionCheck & {
-  account?: { type: string; email?: string; planType?: string } | null;
-  requiresOpenaiAuth?: boolean;
-};
-
-export type ChatGptLogin = ConnectionCheck & {
-  type?: "chatgptDeviceCode";
-  loginId?: string;
-  verificationUrl?: string;
-  userCode?: string;
-};
+export type RelayComputer = { id: string; name: string; online: boolean };
 
 export type DiagnosticCheck = {
   id: string;
@@ -106,16 +86,7 @@ export const defaultState: CodexState = {
   messages: [],
 };
 
-export const defaultSettings: Settings = {
-  host: "",
-  port: "43871",
-  serverUrl: "",
-  token: "",
-  autoRefresh: true,
-  proxyEnabled: false,
-  proxyHost: "127.0.0.1",
-  proxyPort: "12334",
-};
+export const defaultSettings: Settings = { relayEnvironmentId: "", autoRefresh: true };
 
 export const statusLabel: Record<CodexState["status"], string> = {
   approval: "Needs approval",

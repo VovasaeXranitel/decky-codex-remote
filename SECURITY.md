@@ -2,19 +2,14 @@
 
 Codex Remote does not ask for or store an OpenAI password, ChatGPT session cookie, or OpenAI API key.
 
-The plugin stores only the Codex App Server endpoint settings and App Server capability token configured by the user. Treat that token like a remote-control secret.
+The plugin connects through ChatGPT Relay and stores OAuth access/refresh tokens and a controller device key under `relay/` in the plugin settings directory. Treat these as remote-control secrets.
 
-Recommended setup:
+Relay login uses the official browser flow with PKCE and state checking, followed by a separate Remote Control step-up. It does not import desktop cookies or clone an existing controller identity. API credentials are sent only to fixed OpenAI HTTPS endpoints; redirects are rejected. Socket challenges bind the signature to the account, device, destination, session token hash, expiry and scope.
 
-- Run Codex App Server only on a trusted LAN unless you are using a deliberate private remote setup.
-- Use a strong capability token.
-- Do not expose the App Server port to the public internet.
-- Rotate the token if the Steam Deck or token file is lost.
-- Prefer a private firewall profile and a single inbound rule for the chosen App Server port.
-- Do not publish screenshots or logs that contain the App Server token.
-- Do not commit VPN subscription URLs, proxy credentials, App Server tokens, or generated configs that contain provider node credentials.
-- If using `Server URL`, prefer `wss://` and keep the remote endpoint behind your own authentication and network controls.
-- If using VPN proxy mode, remember that WebSocket control traffic may leave the LAN. Keep Steam, LAN, and private IP ranges direct in the VPN client.
-- The plugin does not ask for OpenAI account credentials, ChatGPT cookies, or OpenAI API keys. Codex App Server owns ChatGPT/OpenAI authentication.
+The experimental SteamOS key provider uses system OpenSSL and a private-key file with mode 0600 in a directory with mode 0700. This is weaker than a hardware-backed or OS non-exportable key. The wire value `os_protected_nonextractable` is a compatibility label, not a claim about this file provider. An owner/root process can export the key. Use **Revoke this Deck** or revoke it in the PC's connection settings if the Deck or credentials are lost.
+
+Keep the Deck's `relay/` settings directory private. Revoke a lost Deck from the PC's connection settings. Do not publish OAuth tokens, callback URLs, pairing codes, private keys or VPN subscription URLs in logs or screenshots. Enter passwords and MFA only in the official browser flow.
+
+Relay uses outbound HTTPS and WSS with certificate and hostname verification. Network routing and VPN configuration belong to SteamOS. Upgrading removes saved direct-connection secrets from the main settings file while preserving the separate Relay identity.
 
 Please report security issues privately rather than opening a public issue.

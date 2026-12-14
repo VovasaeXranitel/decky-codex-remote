@@ -24,8 +24,8 @@ export const QuickAccess: FC = () => {
   const {
     actionMessage,
     chatQuery,
-    hasEndpoint,
-    hasSecureToken,
+    hasComputer,
+    isAuthorized,
     reply,
     setChatQuery,
     setReply,
@@ -38,8 +38,8 @@ export const QuickAccess: FC = () => {
     historyLoading,
   } = controller;
   const canSend = canSendMessage({
-    hasEndpoint,
-    hasSecureToken,
+    hasComputer,
+    isAuthorized,
     reply,
     status: state.status,
     threadId: state.threadId,
@@ -106,7 +106,7 @@ export const QuickAccess: FC = () => {
                 <input
                   aria-label="Message"
                   className="codexInput"
-                  placeholder={hasEndpoint ? "Message Codex" : "Configure connection first"}
+                  placeholder={hasComputer ? "Message Codex" : "Configure connection first"}
                   value={reply}
                   onChange={(event) => setReply(event.target.value)}
                   onKeyDown={(event) => {

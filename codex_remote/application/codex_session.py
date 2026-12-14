@@ -4,21 +4,22 @@ import threading
 import time
 from typing import Any
 
-from codex_remote.domain.models import endpoint_configured, normalize_settings, proxy_config
+from codex_remote.domain.models import computer_selected, normalize_settings
 from codex_remote.application.transcript_mapper import TranscriptMapper
 from codex_remote.application.app_server_protocol import RpcError, approval_result
 from codex_remote.application.thread_history import ThreadHistory
-from codex_remote.infrastructure.websocket_transport import WebSocketTransport
+from codex_remote.infrastructure.relay_transport import RelayTransport
 
 
 class CodexSession:
     def __init__(self) -> None:
+        self._relay_auth = None
         self._lock = threading.RLock()
         self._connected = False
         self._error = "Not connected."
         self._settings: dict[str, Any] = {}
         self._mapper = TranscriptMapper()
-        self._transport = WebSocketTransport()
+        self._transport = RelayTransport()
         self._thread: threading.Thread | None = None
         self._stop = threading.Event()
         self._next_id = 1
@@ -42,17 +43,17 @@ class CodexSession:
             "thread": "Decky remote",
             "threadId": "",
             "threads": [],
-            "task": "Configure Codex App Server connection",
+            "task": "Connect through ChatGPT Relay",
             "transcript": [
                 {
                     "id": "setup",
                     "kind": "system",
                     "title": "Setup",
-                    "body": "Enter your Codex App Server host, port, and token.",
+                    "body": "Sign in to ChatGPT, authorize this Deck and select your paired PC.",
                     "status": "",
                 }
             ],
-            "messages": ["Enter your Codex App Server host, port, and token."],
+            "messages": ["Sign in to ChatGPT, authorize this Deck and select your paired PC."],
         }
 
     def configure(self, settings: dict[str, Any]) -> None:
@@ -73,7 +74,7 @@ class CodexSession:
         if start_error:
             return {"ok": False, "message": start_error}
 
-        deadline = time.time() + 4
+        deadline = time.time() + 20
         while time.time() < deadline:
             with self._lock:
                 if self._connected:
@@ -91,11 +92,8 @@ class CodexSession:
             if self._thread and self._thread.is_alive():
                 return None
 
-            if not endpoint_configured(self._settings):
-                self._error = "Host is not configured."
-                return self._error
-            if not self._settings.get("token"):
-                self._error = "App Server token is required."
+            if not computer_selected(self._settings):
+                self._error = "Select a paired PC in settings."
                 return self._error
 
             self._stop.clear()
@@ -118,6 +116,7 @@ class CodexSession:
         self._start_connection()
         with self._lock:
             state = dict(self._last_state)
+            state["messages"] = list(dict.fromkeys([*state.get("messages", []), *self._messages]))[-5:]
             self._pending_approval = self._current_request("approval")
             if self._pending_approval:
                 state["status"] = "approval"
@@ -174,27 +173,6 @@ class CodexSession:
         self._refresh_snapshot(resume_unloaded=False)
         return self.state()
 
-    def account(self) -> dict[str, Any]:
-        result = self.connect()
-        if not result["ok"]:
-            return {"ok": False, "message": result["message"], "account": None, "requiresOpenaiAuth": True}
-        try:
-            account = self._rpc("account/read", {"refreshToken": False}, timeout=8)
-            return {"ok": True, "message": self._account_message(account), **account}
-        except Exception as exc:
-            return {"ok": False, "message": f"Account read failed: {exc}", "account": None, "requiresOpenaiAuth": True}
-
-    def start_chatgpt_login(self) -> dict[str, Any]:
-        result = self.connect()
-        if not result["ok"]:
-            return {"ok": False, "message": result["message"]}
-        try:
-            login = self._rpc("account/login/start", {"type": "chatgptDeviceCode"}, timeout=10)
-            self._add_message("ChatGPT device login started.")
-            return {"ok": True, "message": "Enter this code in ChatGPT.", **login}
-        except Exception as exc:
-            return {"ok": False, "message": f"ChatGPT login failed: {exc}"}
-
     def load_history(self, thread_id: str, cursor: str) -> dict[str, Any]:
         with self._lock:
             if thread_id != self._active_thread_id:
@@ -214,7 +192,7 @@ class CodexSession:
                     "clientInfo": {
                         "name": "codex-remote-decky",
                         "title": "Codex Remote",
-                        "version": "0.2.1",
+                        "version": "0.3.0-relay.4",
                     },
                     "capabilities": {"experimentalApi": True, "requiredHumanApproval": True},
                 }, timeout=8)
@@ -262,15 +240,11 @@ class CodexSession:
                 self._stop.wait(2)
 
     def _connect_socket(self) -> None:
-        host = self._settings["host"]
-        port = self._settings["port"]
-        token = self._settings.get("token") or ""
-        proxy = proxy_config(self._settings)
-        server_url = self._settings.get("serverUrl")
-        if server_url:
-            self._transport.connect_url(server_url, token, proxy)
-        else:
-            self._transport.connect(host, port, token, proxy)
+        if self._relay_auth is None:
+            raise RuntimeError("Relay account storage is not initialized")
+        headers, enrollment, key = self._relay_auth.connection()
+        self._transport = RelayTransport()
+        self._transport.connect_relay(headers, enrollment, key, self._settings["relayEnvironmentId"])
 
     def _rpc(self, method: str, params: dict[str, Any] | None = None, timeout: float = 6) -> Any:
         with self._lock:
@@ -789,19 +763,6 @@ class CodexSession:
         with self._lock:
             self._messages.append(message[:220])
             self._messages = self._messages[-8:]
-
-    def _account_message(self, account_response: dict[str, Any]) -> str:
-        account = account_response.get("account")
-        if not account:
-            return "Not signed in to Codex."
-        account_type = account.get("type")
-        if account_type == "chatgpt":
-            email = account.get("email") or "ChatGPT"
-            plan = account.get("planType")
-            return f"Signed in as {email}{f' ({plan})' if plan else ''}."
-        if account_type == "apiKey":
-            return "Signed in with API key."
-        return f"Signed in with {account_type}."
 
     def _send_json(self, payload: dict[str, Any]) -> None:
         self._transport.send_json(payload)

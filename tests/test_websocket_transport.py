@@ -1,6 +1,7 @@
 import io
+import socket
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from codex_remote.infrastructure.websocket_transport import WebSocketTransport
 
@@ -28,6 +29,39 @@ class FakeSocket:
 
 
 class WebSocketTransportTest(unittest.TestCase):
+    def test_fragmented_message_survives_interleaved_ping(self):
+        transport = WebSocketTransport(sock=FakeSocket(b"\x01\x03hel\x89\x01?\x80\x02lo"))
+        self.assertEqual(transport.read_frame(), (0x9, b"?"))
+        self.assertEqual(transport.read_frame(), (0x1, b"hello"))
+
+    def test_partial_header_and_payload_survive_timeouts(self):
+        for chunks in ([b"\x81", socket.timeout(), b"\x05", b"hello"],
+                       [b"\x81\x05", b"he", socket.timeout(), b"llo"]):
+            with self.subTest(chunks=len(chunks)):
+                sock = Mock()
+                sock.recv.side_effect = chunks
+                transport = WebSocketTransport(sock=sock)
+                with self.assertRaises(socket.timeout):
+                    transport.read_frame()
+                self.assertEqual(transport.read_frame(), (0x1, b"hello"))
+
+    def test_continuation_without_message_and_fragmented_controls_are_rejected(self):
+        for data in (b"\x80\x01x", b"\x09\x01x"):
+            with self.subTest(data=data), self.assertRaises(RuntimeError):
+                WebSocketTransport(sock=FakeSocket(data)).read_frame()
+
+    def test_fragmented_utf8_is_reassembled_before_decoding(self):
+        raw = '"РџСЂРёРІРµС‚"'.encode('utf-8')
+        split = 2
+        sock = FakeSocket(bytes([1, split]) + raw[:split] + bytes([0x80, len(raw) - split]) + raw[split:])
+        transport = WebSocketTransport(sock=sock)
+        self.assertEqual(transport.read_frame(), (1, raw))
+
+    def test_relay_headers_cannot_override_handshake_or_inject_lines(self) -> None:
+        for headers in ({"Host": "evil"}, {"Authorization": "other"}, {"x-codex-client-id": "id\r\nAuthorization: other"}):
+            with self.subTest(headers=headers), self.assertRaises(ValueError):
+                WebSocketTransport()._handshake(FakeSocket(), "chatgpt.com", 443, "/", "token", headers)
+
     def test_send_frame_masks_client_payload(self) -> None:
         sock = FakeSocket()
         transport = WebSocketTransport(sock=sock, mask_provider=lambda: b"\x01\x02\x03\x04")
@@ -58,33 +92,6 @@ class WebSocketTransportTest(unittest.TestCase):
 
         self.assertEqual(opcode, 0x9)
         self.assertEqual(decoded, payload)
-
-    def test_connect_url_can_tunnel_websocket_through_http_proxy(self) -> None:
-        key = "AQIDBAUGBwgJCgsMDQ4PEA=="
-        accept = "C/0nmHhBztSRGR1CwL6Tf4ZjwpY="
-        proxy_response = b"HTTP/1.1 200 Connection Established\r\n\r\n"
-        websocket_response = (
-            "HTTP/1.1 101 Switching Protocols\r\n"
-            "Upgrade: websocket\r\n"
-            "Connection: Upgrade\r\n"
-            f"Sec-WebSocket-Accept: {accept}\r\n\r\n"
-        ).encode("ascii")
-        sock = FakeSocket(proxy_response + websocket_response)
-        transport = WebSocketTransport()
-
-        with patch("socket.create_connection", return_value=sock) as create_connection, patch("os.urandom", return_value=b"\x01\x02\x03\x04\x05\x06\x07\x08\x09\x0a\x0b\x0c\x0d\x0e\x0f\x10"):
-            transport.connect_url(
-                "ws://codex.example:43871/socket",
-                "secret-token",
-                proxy={"host": "127.0.0.1", "port": "12334"},
-            )
-
-        create_connection.assert_called_once_with(("127.0.0.1", 12334), timeout=5)
-        sent = bytes(sock.sent).decode("iso-8859-1")
-        self.assertIn("CONNECT codex.example:43871 HTTP/1.1\r\n", sent)
-        self.assertIn("GET /socket HTTP/1.1\r\n", sent)
-        self.assertIn("Host: codex.example:43871\r\n", sent)
-        self.assertIn("Authorization: Bearer secret-token\r\n", sent)
 
     def test_connect_url_preserves_frame_bytes_after_handshake(self) -> None:
         key = "AQIDBAUGBwgJCgsMDQ4PEA=="
