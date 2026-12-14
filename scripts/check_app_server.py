@@ -4,17 +4,13 @@ import argparse
 import json
 import os
 from pathlib import Path
-import secrets
-import socket
 import subprocess
 import sys
 import tempfile
-import time
-from urllib.request import urlopen
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-from codex_remote.application.codex_session import CodexSession
+from experiments.relay_probe import StdioRpc
 
 
 def stop_server(process: subprocess.Popen) -> None:
@@ -49,39 +45,19 @@ def main() -> None:
         schema_dir = home / "schema"
         subprocess.run([executable, "app-server", "generate-json-schema", "--experimental", "--out", str(schema_dir)], env=env, check=True, timeout=30)
         subprocess.run([sys.executable, "-m", "unittest", "tests.test_upstream_schema", "-v"], cwd=ROOT, env={**env, "CODEX_SCHEMA_DIR": str(schema_dir)}, check=True, timeout=60)
-        with socket.socket() as reserve:
-            reserve.bind(("127.0.0.1", 0))
-            port = reserve.getsockname()[1]
-        token = secrets.token_urlsafe(32)
-        token_path = home / "token.txt"
-        token_path.write_text(token)
-        process = subprocess.Popen([executable, "app-server", "--listen", f"ws://127.0.0.1:{port}", "--ws-auth", "capability-token", "--ws-token-file", str(token_path)], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-        client = CodexSession()
+        # App Server JSON-RPC is shared with Relay; exercise its contracts over
+        # isolated stdio without adding a direct connection mode to the plugin.
+        client = StdioRpc(executable, home)
         try:
-            deadline = time.monotonic() + 15
-            while True:
-                try:
-                    with urlopen(f"http://127.0.0.1:{port}/readyz", timeout=1) as response:
-                        assert response.status == 200
-                    break
-                except OSError:
-                    if process.poll() is not None or time.monotonic() >= deadline:
-                        raise RuntimeError("Isolated App Server did not become ready")
-                    time.sleep(.1)
-            client.configure({"host": "127.0.0.1", "port": str(port), "token": token})
-            connection = client.connect()
-            assert connection["ok"], connection
-            account = client.account()
-            assert account["ok"], account
+            client.request("initialize", {"clientInfo": {"name": "codex-remote-compat", "version": "0.3.0"}, "capabilities": {"experimentalApi": True}})
+            client.send({"method": "initialized", "params": {}})
+            account = client.request("account/read", {"refreshToken": False})
             assert account.get("account") is None, "Smoke test must not use a real account"
-            assert client.state()["status"] == "idle"
-            assert client._rpc("thread/list", {"limit": 20})["data"] == []
-            print(json.dumps({"passed": True, "server": version, "checks": ["generated-schema", "streaming-contracts", "approval-contracts", "input-contract", "readyz", "authenticated-websocket", "initialize", "account/read", "thread/list", "plugin-state"]}, indent=2))
+            assert client.request("thread/list", {"limit": 20})["data"] == []
+            print(json.dumps({"passed": True, "server": version, "checks": ["generated-schema", "streaming-contracts", "approval-contracts", "input-contract", "stdio-initialize", "account/read", "thread/list"]}, indent=2))
         finally:
-            client.disconnect()
-            if client._thread:
-                client._thread.join(timeout=3)
-            stop_server(process)
+            stop_server(client._process)
+            client.close()
 
 
 if __name__ == "__main__":

@@ -1,6 +1,6 @@
 {
   "name": "codex-remote-decky",
-  "version": "0.2.1",
+  "version": "0.3.0-relay.4",
   "repository": "https://github.com/VovasaeXranitel/decky-codex-remote",
   "description": "Decky Loader plugin for controlling Codex App from Steam Deck.",
   "type": "module",

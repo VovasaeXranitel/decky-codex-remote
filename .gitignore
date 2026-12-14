@@ -11,5 +11,6 @@ __pycache__/
 *.pyc
 preview/*.png
 output/
+.playwright-cli/
 package-lock.json
 yarn.lock

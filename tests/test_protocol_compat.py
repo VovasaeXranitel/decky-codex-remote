@@ -103,9 +103,9 @@ class ProtocolCompatibilityTest(unittest.TestCase):
 
     def test_disconnect_is_not_undone_by_configure_and_polling(self):
         session = CodexSession()
-        session.configure({"host": "127.0.0.1", "port": "43871", "token": "test"})
+        session.configure({"relayEnvironmentId": "env-test"})
         session.disconnect()
-        session.configure({"host": "127.0.0.1", "port": "43871", "token": "test"})
+        session.configure({"relayEnvironmentId": "env-test"})
         self.assertEqual(session.state()["status"], "disconnected")
         self.assertIsNone(session._thread)
 

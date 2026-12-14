@@ -172,7 +172,7 @@ class ReadableBusyThreadSession(CodexSession):
 class CodexSessionTest(unittest.TestCase):
     def test_state_starts_offline_connection_without_waiting(self) -> None:
         session = OfflineSession()
-        session.configure({"host": "192.0.2.1", "port": "43871", "token": "test-token"})
+        session.configure({"relayEnvironmentId": "env-offline"})
 
         started_at = time.perf_counter()
         session.state()

@@ -1,32 +1,34 @@
-# Codex Remote v0.2.1
+# Codex Remote v0.3.0-relay.4
 
-Core compatibility updates for current Codex App Server and Decky Loader.
+Connect Steam Deck to your Codex desktop app through ChatGPT Relay. This alpha replaces direct LAN/URL connections with browser sign-in, separate Deck authorization, manual PC pairing and PC selection.
 
-## Highlights
+## Setup and upgrade
 
-- Current agent/reasoning/plan/command streaming and authoritative completed items.
-- Correct permission-grant responses and request-specific approval handling.
-- Explicit answers to Codex questions, including free text and secret fields.
-- Paginated chat history with earlier-message loading and preserved scroll position.
-- Updated Decky libraries and compatibility checks using generated upstream schemas.
-- Isolated relay host experiment in the source repository. This is not a new working connection mode in the plugin.
+1. Install the plugin in `/home/deck/homebrew/plugins/CodexRemote` and reload it in Decky Loader.
+2. In the desktop app, enable **Settings > Connections > Control this PC**. Keep the PC awake with Codex running.
+3. On Deck, open **Connection**, sign in to the same ChatGPT account/workspace and complete **Authorize Deck**.
+4. Generate a manual pairing code on the PC, enter it on Deck, refresh the PC list, select the PC and connect.
 
-## Install
+Existing Relay authorization and the selected PC are preserved. The main settings file is migrated automatically: old LAN addresses, capability tokens, remote URLs and proxy settings are removed. Users upgrading from a direct connection need to complete Relay setup. For an existing installation, replace the plugin directory so obsolete runtime files are removed; keep the separate plugin settings directory.
 
-Download `CodexRemote.zip` from the release, extract it, and copy the `CodexRemote` folder to:
+The Deck needs outbound HTTPS/WSS access to OpenAI. Configure any required VPN on SteamOS. The plugin has no network-mode selector or built-in proxy configuration.
 
-```text
-/home/deck/homebrew/plugins/CodexRemote
-```
+## Implementation
 
-Then restart Decky Loader:
+- Browser OAuth with PKCE/state checks, a separate Remote Control confirmation and a device key generated on Deck.
+- Controller enrollment, credential refresh, revocation, manual pairing and online PC listing.
+- Protocol-v3 Relay transport carrying the existing chat, history, streaming, approval and question RPCs.
+- Fragmented WebSocket reassembly, partial-read preservation across timeouts, binary JSON envelopes and bounded Relay chunks.
+- Linux system CA discovery and OpenSSL library-path fixes for Decky's embedded Python.
 
-```bash
-sudo systemctl restart plugin_loader.service
-```
+## Validation
 
-## Notes
+- Python: 75 discovered tests. Windows skips two Linux key-provider tests and three schema-dependent tests; Steam Deck runs the Linux tests and skips the three schema-dependent tests.
+- All three generated-schema contract tests and the isolated, signed-out stdio smoke test passed against Codex 0.177.1.
+- All 10 frontend tests, TypeScript checks and the packaged build passed.
+- Physical Steam Deck: independent login/authorization, manual pairing, a real model reply in an isolated profile, credential reuse and reconnect passed during Relay development.
+- The installed Relay-only build connected to the working desktop app, loaded 15 chats and a large transcript, and passed account/authorization/PC diagnostics. No test message was sent into existing desktop work.
 
-This is an alpha release. Codex App Server WebSocket support is experimental upstream, so protocol changes may require plugin updates.
+## Limits
 
-Verified locally against Codex App Server 0.177.1 and in a browser harness with old/new Decky API behavior. Physical controller behavior on the current SteamOS/Decky combination still requires an awake Steam Deck.
+The Relay controller uses an unofficial, version-sensitive protocol. The SteamOS device key is an exportable software key protected by file permissions, rather than a hardware-backed key. Review [security details](SECURITY.md) and [the migration record](docs/relay-migration.md).

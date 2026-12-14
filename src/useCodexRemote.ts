@@ -1,32 +1,26 @@
 import { toaster } from "@decky/api";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import {
   connectServer,
   disconnectServer,
-  getAccount,
   getDiagnostics,
   getSettings,
   getState,
   loadHistory,
-  scanLan,
   selectThread,
   sendAction,
   setSettings,
-  startChatGptLogin,
-  testConnection,
+  getRelay, relayLogin, relayCallback, relayCancel, relayPair, relayRevoke, relayComputers,
 } from "./api";
 import {
   defaultSettings,
   defaultState,
-  type AccountInfo,
-  type ChatGptLogin,
   type DiagnosticResult,
-  type DiscoveredDevice,
   type Settings,
   type TranscriptKind,
+  type RelayInfo, type RelayComputer,
 } from "./model";
-import { getInitialConnectionMode, type ConnectionMode } from "./session-logic";
 
 const showResult = (message: string) => toaster.toast({ title: "Codex Remote", body: message });
 
@@ -37,20 +31,13 @@ export const useCodexRemote = () => {
   const [chatQuery, setChatQuery] = useState("");
   const [connectionMessage, setConnectionMessage] = useState("");
   const [actionMessage, setActionMessage] = useState("");
-  const [devices, setDevices] = useState<DiscoveredDevice[]>([]);
-  const [accountMessage, setAccountMessage] = useState("");
-  const [accountInfo, setAccountInfo] = useState<AccountInfo | null>(null);
-  const [login, setLogin] = useState<ChatGptLogin | null>(null);
   const [diagnostics, setDiagnostics] = useState<DiagnosticResult | null>(null);
-  const [connectionMode, setConnectionModeState] = useState<ConnectionMode>("lan");
   const [historyLoading, setHistoryLoading] = useState(false);
+  const [relay, setRelay] = useState<RelayInfo | null>(null);
+  const [computers, setComputers] = useState<RelayComputer[]>([]);
 
-  const endpoint = useMemo(
-    () => settings.serverUrl || (settings.host ? `ws://${settings.host}:${settings.port}` : "Not configured"),
-    [settings.host, settings.port, settings.serverUrl],
-  );
-  const hasEndpoint = Boolean(settings.serverUrl.trim() || (settings.host.trim() && settings.port.trim()));
-  const hasSecureToken = Boolean(settings.token.trim());
+  const hasComputer = Boolean(settings.relayEnvironmentId);
+  const isAuthorized = Boolean(relay?.authorized);
   const normalizedChatQuery = chatQuery.trim().toLowerCase();
   const visibleThreads = state.threads
     .filter((thread) => !normalizedChatQuery || thread.title.toLowerCase().includes(normalizedChatQuery));
@@ -74,7 +61,10 @@ export const useCodexRemote = () => {
   }, []);
 
   useEffect(() => {
-    const changed = (event: Event) => setLocalSettings((event as CustomEvent<Settings>).detail);
+    const changed = (event: Event) => {
+      const next = (event as CustomEvent<Settings>).detail;
+      setLocalSettings(next);
+    };
     window.addEventListener("codex-remote-settings", changed);
     return () => window.removeEventListener("codex-remote-settings", changed);
   }, []);
@@ -84,7 +74,6 @@ export const useCodexRemote = () => {
       .then((nextSettings) => {
         const loadedSettings = { ...defaultSettings, ...nextSettings };
         setLocalSettings(loadedSettings);
-        setConnectionModeState(getInitialConnectionMode(loadedSettings.serverUrl));
       })
       .catch((error) => {
         console.warn("[Codex Remote] Failed to load settings", error);
@@ -92,6 +81,16 @@ export const useCodexRemote = () => {
       });
     refreshState();
   }, [refreshState]);
+
+  useEffect(() => {
+    let active = true;
+    const refresh = () => getRelay().then((info) => { if (active) setRelay(info); }).catch(() => {
+      if (active) setConnectionMessage("Unable to read relay account state.");
+    });
+    refresh();
+    const timer = window.setInterval(refresh, 2500);
+    return () => { active = false; window.clearInterval(timer); };
+  }, []);
 
   useEffect(() => {
     if (!settings.autoRefresh) return;
@@ -111,19 +110,6 @@ export const useCodexRemote = () => {
     }
   };
 
-  const runConnectionTest = async () => {
-    try {
-      await setSettings(settings);
-      const result = await testConnection();
-      setConnectionMessage(result.message);
-      showResult(result.message);
-      await refreshState();
-    } catch (error) {
-      console.warn("[Codex Remote] Connection test failed", error);
-      setConnectionMessage("Connection test failed.");
-    }
-  };
-
   const runDiagnostics = async () => {
     try {
       await setSettings(settings);
@@ -138,11 +124,24 @@ export const useCodexRemote = () => {
     }
   };
 
-  const setConnectionMode = async (mode: ConnectionMode) => {
-    setConnectionModeState(mode);
-    if (mode === "lan" && settings.serverUrl) {
-      await persistSettings({ ...settings, serverUrl: "" });
+  const runRelay = async (operation: () => Promise<RelayInfo>) => {
+    try {
+      const result = await operation();
+      setRelay(result);
+      if (!result.ok) setConnectionMessage(result.message);
     }
+    catch { setConnectionMessage("Relay request failed. Check your connection."); }
+  };
+  const refreshComputers = async () => {
+    try {
+      const result = await relayComputers();
+      setComputers(result.computers);
+      if (!result.ok) setConnectionMessage(result.message || "Unable to list paired computers.");
+    } catch { setConnectionMessage("Unable to list paired computers."); }
+  };
+  const runRelayPair = async (code: string) => {
+    await runRelay(() => relayPair(code));
+    await refreshComputers();
   };
 
   const runConnect = async () => {
@@ -167,53 +166,6 @@ export const useCodexRemote = () => {
     } catch (error) {
       console.warn("[Codex Remote] Disconnect failed", error);
       setConnectionMessage("Disconnect failed.");
-    }
-  };
-
-  const runScanLan = async () => {
-    try {
-      await setSettings(settings);
-      setConnectionMessage("Scanning LAN...");
-      const result = await scanLan();
-      setDevices(result.devices || []);
-      setConnectionMessage(result.message);
-      showResult(result.message);
-    } catch (error) {
-      console.warn("[Codex Remote] LAN scan failed", error);
-      setConnectionMessage("LAN scan failed.");
-    }
-  };
-
-  const selectDevice = async (device: DiscoveredDevice) => {
-    await persistSettings({ ...settings, host: device.host, port: device.port });
-    setConnectionMessage(`Selected ${device.label}`);
-  };
-
-  const runGetAccount = async () => {
-    try {
-      await setSettings(settings);
-      const result = await getAccount();
-      setAccountInfo(result);
-      setAccountMessage(result.message);
-      showResult(result.message);
-      await refreshState();
-    } catch (error) {
-      console.warn("[Codex Remote] Account check failed", error);
-      setAccountMessage("Account check failed.");
-    }
-  };
-
-  const runChatGptLogin = async () => {
-    try {
-      await setSettings(settings);
-      const result = await startChatGptLogin();
-      setLogin(result);
-      if (result.ok) setAccountInfo(null);
-      setAccountMessage(result.message);
-      showResult(result.message);
-    } catch (error) {
-      console.warn("[Codex Remote] ChatGPT login failed", error);
-      setAccountMessage("ChatGPT login failed.");
     }
   };
 
@@ -253,11 +205,15 @@ export const useCodexRemote = () => {
   };
 
   return {
-    accountInfo, accountMessage, actionMessage, chatQuery, connectionMessage, connectionMode,
-    devices, diagnostics, endpoint, hasEndpoint, hasSecureToken, login, reply, settings, state,
-    transcript, visibleThreads, persistSettings, refreshState, runAction, runChatGptLogin,
-    runConnect, runConnectionTest, runDiagnostics, runDisconnect, runGetAccount, runScanLan,
-    runSelectThread, runLoadHistory, historyLoading, selectDevice, setChatQuery, setConnectionMode, setReply,
+    actionMessage, chatQuery, connectionMessage, diagnostics, hasComputer, isAuthorized,
+    reply, settings, state, transcript, visibleThreads, persistSettings, refreshState, runAction,
+    runConnect, runDiagnostics, runDisconnect, runSelectThread, runLoadHistory,
+    historyLoading, setChatQuery, setReply,
+    relay, computers, refreshComputers, runRelayPair,
+    runRelayLogin: (kind: string) => runRelay(() => relayLogin(kind)),
+    runRelayCallback: (url: string) => runRelay(() => relayCallback(url)),
+    runRelayCancel: () => runRelay(relayCancel),
+    runRelayRevoke: () => runRelay(relayRevoke),
   };
 };
 

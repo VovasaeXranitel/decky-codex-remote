@@ -1,31 +1,22 @@
-DEFAULT_SETTINGS = {
-    "host": "",
-    "port": "43871",
-    "serverUrl": "",
-    "token": "",
-    "autoRefresh": True,
-    "proxyEnabled": False,
-    "proxyHost": "127.0.0.1",
-    "proxyPort": "12334",
-}
+DEFAULT_SETTINGS = {"relayEnvironmentId": "", "autoRefresh": True}
 
 DISCONNECTED_STATE = {
     "status": "disconnected",
     "thread": "Decky remote",
     "threadId": "",
     "threads": [],
-    "task": "Configure Codex App Server connection",
+    "task": "Connect through ChatGPT Relay",
     "transcript": [
         {
             "id": "setup",
             "kind": "system",
             "title": "Setup",
-            "body": "Open settings and enter your PC host, port, and Codex App Server token.",
+            "body": "Open settings, sign in to ChatGPT, authorize this Deck and select your paired PC.",
             "status": "",
         }
     ],
     "messages": [
-        "Open settings and enter your PC host, port, and Codex App Server token.",
-        "No OpenAI account data is stored by the plugin.",
+        "Open settings, sign in to ChatGPT, authorize this Deck and select your paired PC.",
+        "Relay credentials are stored locally on this Deck.",
     ],
 }

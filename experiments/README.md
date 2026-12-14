@@ -1,42 +1,56 @@
-# ChatGPT Relay Host Prototype
+# Experimental ChatGPT Relay tests
 
-This experiment is separate from the Decky runtime and is not included in the installable ZIP.
+The harnesses in this directory are excluded from the plugin ZIP. The reusable relay modules under `codex_remote/infrastructure/` are packaged.
 
-## Verified On 2026-12-11
+## Verified on 2026-12-14
 
-With Codex 0.177.1 and an isolated profile:
+With Codex 0.177.1 and a physical Steam Deck on SteamOS 3.9.8:
 
-- Official ChatGPT device-code sign-in completed in the user's browser.
-- `remoteControl/enable` registered the test host with the ChatGPT relay.
-- `remoteControl/status/read` returned `connected` and an environment ID.
-- `remoteControl/pairing/start` returned short-lived pairing and manual codes.
-- `remoteControl/pairing/status` returned `claimed: false` while no controller had paired.
+- Independent account login and browser Remote Control step-up completed on Deck.
+- The Deck created its own OpenSSL device key and enrolled as a controller.
+- A manual host pairing code was claimed and the paired PC appeared online.
+- Protocol-v3 relay WebSocket authentication, JSON-RPC initialization, account reads and thread listing passed.
+- A normal temporary chat returned `RELAY_SMOKE_OK` from the real model over the relay and was archived.
+- Reconnect and a new process loaded the saved Deck credentials and connected without another browser login.
+- The installed Decky plugin paired a test PC through its settings UI and received `RELAY_DECKY_OK` using the real Decky backend, after fixing embedded-Python CA discovery and OpenSSL subprocess library paths.
 
-These results prove the host side works. They do not prove a third-party Steam Deck controller can enroll. No controller connection or remote chat exchange through the relay has been established by this prototype.
+Model-response tests used an isolated PC profile. Separately, the installed plugin was paired with the working desktop app, listed 15 chats and read a large transcript. No test message was sent into existing desktop work. Pair the desktop app's own host in its connection settings to control desktop work.
 
-## Run
+## Harnesses
 
-Use a real native Codex executable, version 0.177.1 or later. Keep experiment credentials separate from the desktop app:
+- `relay_probe.py`: host-only status/device-login/pairing probe. It does not enroll a controller. Pairing codes are redacted unless `--show-codes` is supplied.
+- `relay_controller_probe.py`: Windows CNG controller enrollment test with browser step-up. It revokes its temporary registration and deletes its CNG key on exit. This test alone does not open a relay stream.
+- `relay_host_fixture.py`: keeps an isolated host online and writes pairing material to an explicitly selected local file. Type `quit` to disable the test host and remove the pairing file.
+- `relay_deck_probe.py`: interactive JSON-line harness around the real `RelayAuth` and `CodexSession`, intended to run on Deck. Supports login, status, pairing from a local file, connect, account/thread checks, a model-response check, reconnect, and quit.
 
-```bash
-python experiments/relay_probe.py --codex-exe /path/to/codex --home .downloads/relay-prototype-home --login --pair --observe-seconds 60
+Example isolated host (requires a prior device login in the isolated profile):
+
+```powershell
+python experiments/relay_host_fixture.py --codex-exe /path/to/codex.exe --home .downloads/relay-prototype-home --pairing-file .downloads/relay-pairing.json
 ```
 
-Open the official device-login URL and enter the code printed by Codex. After signing in once, omit `--login` on subsequent runs. `--pair` explicitly enables remote control for this test server. `--observe-seconds` keeps that process online briefly. Before exiting, the probe disables its test relay; closing the process also disconnects this test host. It does not start or replace a managed desktop daemon.
+Deck harness:
 
-Pairing codes are redacted by default. `--show-codes` displays them locally when a user is ready to pair a supported first-party controller. Do not publish the codes or the experiment's home directory. `.downloads/` is ignored by Git and excluded from plugin packaging.
+```bash
+python3 experiments/relay_deck_probe.py --home /path/to/private/relay-settings
+```
 
-To inspect an already running local daemon without a new profile, use `--proxy` without `--login` or `--pair`. The probe does not start a missing daemon.
+Send JSON objects on stdin, for example `{"action":"status"}`, `{"action":"login","kind":"account"}`, `{"action":"login","kind":"controller"}`, `{"action":"connect","environment":"YOUR_ENVIRONMENT_ID"}`, `{"action":"check"}`, `{"action":"exercise-turn"}` and `{"action":"quit"}`. The model check performs real inference in an isolated host profile; do not run it against a production chat.
 
-## Remaining Controller Work
+For browser login on the PC during a Deck test, forward the callback ports with SSH: `-L 1455:127.0.0.1:1455 -L 1457:127.0.0.1:1457`. Only the browser callback travels through SSH; relay traffic remains outbound from the Deck. The plugin also accepts a manually pasted localhost callback URL with matching state and PKCE verifier.
 
-The generated App Server schema exposes host enable/disable, status, pairing start/status, and device list/revoke operations. It does not describe the controller enrollment, client credential issuance/device proof, or controller relay WebSocket handshake. Those host RPCs are not replacements for the missing controller-side contract.
+## Limits and credentials
 
-Until a supported controller contract is available and an end-to-end Deck controller connection has been verified, no relay toggle is exposed in the plugin. The experiment does not copy desktop tokens, use ChatGPT browser cookies, or guess private controller endpoints.
+The controller contract is unofficial and version-sensitive. Host RPCs alone do not describe the controller enrollment/handshake. Runtime code implements the observed enrollment/refresh challenges, separate browser step-up, token binding, protocol-v3 stream routing and bounded message chunks. On connection loss it creates a fresh stream rather than replaying potentially mutating requests.
+
+The SteamOS provider stores an exportable software key in a 0600 file within a 0700 directory. Its wire protection-class string is a compatibility label and does not provide non-exportability. See [SECURITY.md](../SECURITY.md). The Windows-only probe uses a separate CNG non-exportable key.
+
+Never commit profile directories, subscription URLs, OAuth tokens, private keys or pairing artifacts. `.downloads/` is ignored; the installable ZIP contains neither experiment credentials nor test harnesses.
 
 References:
 
+- [Official remote connections](https://learn.chatgpt.com/docs/remote-connections)
 - [Official remote-control commands](https://learn.chatgpt.com/docs/developer-commands#codex-remote-control)
-- [Remote connections](https://learn.chatgpt.com/docs/remote-connections)
-- [Pinned CLI implementation](https://github.com/openai/codex/blob/rust-v0.177.1/codex-rs/cli/src/remote_control_cmd.rs)
-- [Pinned host protocol](https://github.com/openai/codex/blob/rust-v0.177.1/codex-rs/app-server-transport/src/transport/remote_control/protocol.rs)
+- [Pinned host wire protocol](https://github.com/openai/codex/blob/rust-v0.177.1/codex-rs/app-server-transport/src/transport/remote_control/protocol.rs)
+- [Community Linux controller/key compatibility](https://github.com/ilysenko/codex-desktop-linux/tree/main/linux-features/remote-mobile-control)
+- [Third-party endpoint research](https://github.com/B4PT0R/codex-backend-sdk/blob/main/docs/endpoint-coverage.md)
