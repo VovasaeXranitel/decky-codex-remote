@@ -1,5 +1,5 @@
 import { toaster } from "@decky/api";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import {
   connectServer,
@@ -36,6 +36,23 @@ export const useCodexRemote = () => {
   const [relay, setRelay] = useState<RelayInfo | null>(null);
   const [computers, setComputers] = useState<RelayComputer[]>([]);
 
+  const viewGeneration = useRef(0);
+  const selectedComputer = useRef("");
+  const resetView = useCallback(() => {
+    viewGeneration.current += 1;
+    setState(defaultState);
+    setReply("");
+    setActionMessage("");
+    setDiagnostics(null);
+  }, []);
+  const applySettings = useCallback((next: Settings) => {
+    if (selectedComputer.current !== next.relayEnvironmentId) {
+      selectedComputer.current = next.relayEnvironmentId;
+      resetView();
+    }
+    setLocalSettings(next);
+  }, [resetView]);
+
   const hasComputer = Boolean(settings.relayEnvironmentId);
   const isAuthorized = Boolean(relay?.authorized);
   const normalizedChatQuery = chatQuery.trim().toLowerCase();
@@ -53,7 +70,9 @@ export const useCodexRemote = () => {
 
   const refreshState = useCallback(async () => {
     try {
-      setState(await getState());
+      const generation = viewGeneration.current;
+      const next = await getState();
+      if (generation === viewGeneration.current) setState(next);
     } catch (error) {
       console.warn("[Codex Remote] Failed to refresh state", error);
       setActionMessage("Unable to refresh Codex state.");
@@ -63,24 +82,30 @@ export const useCodexRemote = () => {
   useEffect(() => {
     const changed = (event: Event) => {
       const next = (event as CustomEvent<Settings>).detail;
-      setLocalSettings(next);
+      applySettings(next);
     };
     window.addEventListener("codex-remote-settings", changed);
     return () => window.removeEventListener("codex-remote-settings", changed);
-  }, []);
+  }, [applySettings]);
+
+  useEffect(() => {
+    const reset = () => { resetView(); setComputers([]); };
+    window.addEventListener("codex-remote-session-reset", reset);
+    return () => window.removeEventListener("codex-remote-session-reset", reset);
+  }, [resetView]);
 
   useEffect(() => {
     getSettings()
       .then((nextSettings) => {
         const loadedSettings = { ...defaultSettings, ...nextSettings };
-        setLocalSettings(loadedSettings);
+        applySettings(loadedSettings);
       })
       .catch((error) => {
         console.warn("[Codex Remote] Failed to load settings", error);
         setConnectionMessage("Unable to load settings.");
       });
     refreshState();
-  }, [refreshState]);
+  }, [refreshState, applySettings]);
 
   useEffect(() => {
     let active = true;
@@ -99,7 +124,7 @@ export const useCodexRemote = () => {
   }, [refreshState, settings.autoRefresh]);
 
   const persistSettings = async (nextSettings: Settings) => {
-    setLocalSettings(nextSettings);
+    applySettings(nextSettings);
     setDiagnostics(null);
     try {
       const saved = await setSettings(nextSettings);
@@ -171,7 +196,10 @@ export const useCodexRemote = () => {
 
   const runAction = async (action: string, payload?: string) => {
     try {
-      setState(await sendAction(action, payload));
+      const generation = viewGeneration.current;
+      const next = await sendAction(action, payload, state.sessionId);
+      if (generation !== viewGeneration.current) return;
+      setState(next);
       setActionMessage("");
       if (action === "reply") setReply("");
     } catch (error) {
@@ -182,7 +210,10 @@ export const useCodexRemote = () => {
 
   const runSelectThread = async (threadId: string) => {
     try {
-      setState(await selectThread(threadId));
+      const generation = viewGeneration.current;
+      const next = await selectThread(threadId);
+      if (generation !== viewGeneration.current) return;
+      setState(next);
       setActionMessage("");
     } catch (error) {
       console.warn("[Codex Remote] Select chat failed", error);
@@ -194,7 +225,10 @@ export const useCodexRemote = () => {
     if (!state.historyCursor || historyLoading) return;
     setHistoryLoading(true);
     try {
-      setState(await loadHistory(state.threadId, state.historyCursor));
+      const generation = viewGeneration.current;
+      const next = await loadHistory(state.threadId, state.historyCursor);
+      if (generation !== viewGeneration.current) return;
+      setState(next);
       setActionMessage("");
     } catch (error) {
       console.warn("[Codex Remote] History load failed", error);
@@ -210,10 +244,24 @@ export const useCodexRemote = () => {
     runConnect, runDiagnostics, runDisconnect, runSelectThread, runLoadHistory,
     historyLoading, setChatQuery, setReply,
     relay, computers, refreshComputers, runRelayPair,
-    runRelayLogin: (kind: string) => runRelay(() => relayLogin(kind)),
+    runRelayLogin: async (kind: string) => {
+      if (kind === "account") window.dispatchEvent(new Event("codex-remote-session-reset"));
+      await runRelay(() => relayLogin(kind));
+      try {
+        const saved = await getSettings();
+        window.dispatchEvent(new CustomEvent("codex-remote-settings", { detail: saved }));
+        await refreshState();
+      } catch {
+        setConnectionMessage("Unable to refresh settings after login.");
+      }
+    },
     runRelayCallback: (url: string) => runRelay(() => relayCallback(url)),
     runRelayCancel: () => runRelay(relayCancel),
-    runRelayRevoke: () => runRelay(relayRevoke),
+    runRelayRevoke: async () => {
+      window.dispatchEvent(new Event("codex-remote-session-reset"));
+      await runRelay(relayRevoke);
+      await refreshState();
+    },
   };
 };
 

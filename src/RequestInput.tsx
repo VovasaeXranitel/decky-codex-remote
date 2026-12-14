@@ -2,7 +2,7 @@ import { TextField } from "@decky/ui";
 import { type FC, useState } from "react";
 
 import { CodexButton } from "./components";
-import { buildInputAnswers } from "./input-logic";
+import { buildInputAnswers, inputAnswer } from "./input-logic";
 import type { PendingInput } from "./model";
 
 export const RequestInput: FC<{
@@ -22,7 +22,7 @@ export const RequestInput: FC<{
           {question.options?.map((option) => (
             <CodexButton
               key={option.label}
-              className={`codexQuestionOption${values[question.id] === option.label ? " codexQuestionOption-selected" : ""}`}
+              className={`codexQuestionOption${inputAnswer(values, question.id) === option.label ? " codexQuestionOption-selected" : ""}`}
               title={option.description}
               onClick={() => setAnswer(question.id, option.label)}
             >
@@ -33,7 +33,7 @@ export const RequestInput: FC<{
             <TextField
               label={question.options?.length ? "Other answer" : question.header || "Answer"}
               bIsPassword={question.isSecret}
-              value={question.options?.some((option) => option.label === values[question.id]) ? "" : values[question.id] || ""}
+              value={question.options?.some((option) => option.label === inputAnswer(values, question.id)) ? "" : inputAnswer(values, question.id) || ""}
               onChange={(event) => setAnswer(question.id, event.target.value)}
             />
           )}

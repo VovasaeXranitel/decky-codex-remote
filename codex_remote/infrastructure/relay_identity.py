@@ -60,7 +60,7 @@ class RelayApi:
 
     def headers(self) -> dict:
         return {"Authorization": "Bearer " + self._access, "ChatGPT-Account-Id": self.account_id,
-                "originator": "codex_cli_rs", "User-Agent": "codex-remote-decky/0.3.0-relay.4"}
+                "originator": "codex_cli_rs", "User-Agent": "codex-remote-decky/0.3.0-relay.5"}
 
     def call(self, path: str, body: dict | None = None, method: str | None = None) -> dict:
         headers = self.headers()

@@ -211,7 +211,7 @@ class RelayTransport:
             if self._authenticated:
                 try:
                     self._wire.send_json(self._envelope("client_closed"))
-                except OSError:
+                except (OSError, RuntimeError):
                     pass
             self._authenticated = False
             self._wire.close()

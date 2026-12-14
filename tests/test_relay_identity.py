@@ -4,7 +4,7 @@ from pathlib import Path
 import tempfile
 import time
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 from urllib.parse import parse_qs, urlencode, urlparse
 
 from codex_remote.infrastructure.relay_auth import RelayAuth
@@ -63,6 +63,53 @@ class RelayIdentityTest(unittest.TestCase):
                 self.assertNotIn(secret, public)
             loaded = RelayAuth(auth._directory)
             self.assertTrue(loaded.status()["authorized"])
+
+    def test_same_workspace_relogin_is_bound_to_the_actual_member(self):
+        for member, preserved in (("member-A", True), ("member-B", False)):
+            with self.subTest(member=member), tempfile.TemporaryDirectory() as temporary:
+                auth = RelayAuth(Path(temporary) / "relay")
+                auth._saved = {"tokens": {"account_id": "workspace"},
+                               "controller": {"client_id": "controller-A", "account_user_id": "member-A"}}
+                auth._cached = {"fixture": "old enrollment"}
+                flow = Mock(failed=False)
+                auth._flow = flow
+                auth._login_kind = "account"
+                flow.wait_tokens.return_value = {"access_token": token({"https://api.openai.com/auth": {"chatgpt_account_id": "workspace"}})}
+                with patch("codex_remote.infrastructure.relay_auth.RelayApi", return_value=Mock(user_ids={member})):
+                    auth._finish_login("account", flow)
+                self.assertEqual(auth.status()["authorized"], preserved)
+                if not preserved:
+                    self.assertIsNone(auth._cached)
+
+    def test_account_login_pauses_existing_controller_network_authority(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            auth = RelayAuth(Path(temporary) / "relay")
+            auth._saved = {"tokens": {"access_token": "fixture"}, "controller": {"client_id": "client-A"}}
+            auth._flow = Mock(failed=False)
+            auth._login_kind = "account"
+            self.assertFalse(auth.status()["authorized"])
+            for operation in (auth._api, auth.connection, auth.environments, lambda: auth.pair("fixture-code")):
+                with self.assertRaisesRegex(RuntimeError, "Finish or cancel account login"):
+                    operation()
+
+    def test_cancellation_during_token_exchange_cannot_commit_credentials(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            auth = RelayAuth(Path(temporary) / "relay")
+            original = {"tokens": {"account_id": "account-A"}, "controller": {"client_id": "controller-A"}}
+            auth._saved = original.copy()
+            flow = Mock(failed=False)
+            auth._flow = flow
+            auth._login_kind = "account"
+            def cancelled_exchange():
+                flow.failed = True
+                return {"access_token": "a token that must never be accepted"}
+            flow.wait_tokens.side_effect = cancelled_exchange
+            with patch("codex_remote.infrastructure.relay_auth.RelayApi") as api:
+                auth._finish_login("account", flow)
+            self.assertEqual(auth._saved, original)
+            api.assert_not_called()
+            self.assertIsNone(auth._flow)
+            self.assertFalse(auth._path.exists())
 
     def test_revocation_removes_controller_without_logging_out_the_account(self):
         with tempfile.TemporaryDirectory() as temporary:

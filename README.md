@@ -8,7 +8,7 @@ Control Codex from your Steam Deck, without leaving the game.
 
 A Decky Loader plugin for following Codex conversations, replying, and handling approvals from the Quick Access panel. Connect to your PC through ChatGPT Relay with your own ChatGPT account.
 
-> **Relay alpha (0.3.0-relay.4).** ChatGPT Relay is the only connection method. Relay enrollment, pairing, initialization, account/thread reads, a real model reply, and reconnect were tested from a physical Steam Deck with Codex 0.177.1. The relay controller uses an undocumented, version-sensitive protocol.
+> **Relay alpha (0.3.0-relay.5).** ChatGPT Relay is the only connection method. Relay enrollment, pairing, initialization, account/thread reads, a real model reply, and reconnect were tested from a physical Steam Deck with Codex 0.177.1. The relay controller uses an undocumented, version-sensitive protocol.
 
 The download badge updates automatically through [Shields.io](https://shields.io/badges/git-hub-downloads-all-assets-all-releases), using GitHub release statistics. It counts release-file downloads across all versions, not unique people or active installations. Badge caching can delay updates; no manual README edits are needed to refresh the count.
 
@@ -83,6 +83,8 @@ Upgrading preserves your paired PC selection and the separate Relay credentials.
 
 For the architecture, migration details, validation results and SteamOS deployment notes, see [Relay migration](docs/relay-migration.md).
 
+The [security audit](docs/security-audit-2026-12-15.md) explains the historical DeckyHub warning, artifact verification and fixes in 0.3.0-relay.5.
+
 ## Compatibility
 
 | Component | Verified baseline |
@@ -112,10 +114,12 @@ The backend uses Python's standard library, split into domain, application, and 
 
 ```bash
 pnpm install --frozen-lockfile
+pnpm audit --audit-level low
 pnpm run test:frontend
 pnpm exec tsc --noEmit
 python -m unittest discover -s tests -p 'test_*.py' -v
 pnpm run build
+pnpm run test:bundle
 ```
 
 <details>

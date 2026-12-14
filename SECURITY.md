@@ -12,4 +12,8 @@ Keep the Deck's `relay/` settings directory private. Revoke a lost Deck from the
 
 Relay uses outbound HTTPS and WSS with certificate and hostname verification. Network routing and VPN configuration belong to SteamOS. Upgrading removes saved direct-connection secrets from the main settings file while preserving the separate Relay identity.
 
+Account reauthentication retires the previous PC session and clears its UI/history state. PC selection changes create a fresh session; backend actions include its identifier so a stale UI cannot submit an action to a replacement context. A new connection must be explicitly requested.
+
+The [2026-12-15 audit and remediation record](docs/security-audit-2026-12-15.md) covers the Relay source, build dependency warnings and published v0.2.1 artifact comparison.
+
 Please report security issues privately rather than opening a public issue.
