@@ -14,14 +14,32 @@ from experiments.relay_probe import StdioRpc
 
 
 def stop_server(process: subprocess.Popen) -> None:
-    # Windows helpers can outlive their parent and keep the isolated home locked.
+    # EOF lets the server flush SQLite/background tasks before releasing its home.
+    # Forced termination is a fallback, not the normal stdio shutdown path.
+    if process.stdin:
+        try:
+            process.stdin.close()
+        except BrokenPipeError:
+            pass
+    try:
+        process.wait(timeout=5)
+        return
+    except subprocess.TimeoutExpired:
+        pass
+
     if os.name == "nt" and process.poll() is None:
         result = subprocess.run(
             ["taskkill", "/PID", str(process.pid), "/T", "/F"],
             stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=15,
         )
-        if result.returncode and process.poll() is None:
-            raise RuntimeError("Could not stop the isolated App Server process tree")
+        if result.returncode:
+            # taskkill can race a process which has just handled EOF. Only an
+            # observed process exit makes that nonzero status safe to accept.
+            try:
+                process.wait(timeout=10)
+                return
+            except subprocess.TimeoutExpired as exc:
+                raise RuntimeError("Could not stop the isolated App Server process tree") from exc
     elif process.poll() is None:
         process.terminate()
     process.wait(timeout=10)
@@ -49,7 +67,7 @@ def main() -> None:
         # isolated stdio without adding a direct connection mode to the plugin.
         client = StdioRpc(executable, home)
         try:
-            client.request("initialize", {"clientInfo": {"name": "codex-remote-compat", "version": "0.3.0"}, "capabilities": {"experimentalApi": True}})
+            client.request("initialize", {"clientInfo": {"name": "codex-remote-compat", "version": "0.2.2"}, "capabilities": {"experimentalApi": True}})
             client.send({"method": "initialized", "params": {}})
             account = client.request("account/read", {"refreshToken": False})
             assert account.get("account") is None, "Smoke test must not use a real account"

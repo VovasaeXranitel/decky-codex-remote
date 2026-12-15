@@ -2,6 +2,8 @@
 
 ## 0.2.2 - 2026-12-15
 
+- Shut down the isolated compatibility-test server through stdin EOF before forced process-tree cleanup.
+
 - Retire old account/PC sessions and cached UI data before identity changes; reject actions from stale session identifiers.
 - Bind saved controllers to the actual workspace member and handle already-closed streams during disconnect.
 - Prevent prototype-named question IDs from crashing input rendering.
