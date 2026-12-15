@@ -20,6 +20,13 @@ class RelayTransportTest(unittest.TestCase):
         return {"client_id": "client", "env_id": "host", "stream_id": "stream", "seq_id": 1,
                 "type": "server_message", "message": {"id": 1, "result": {}}, **fields}
 
+    def test_close_retires_a_stream_even_if_its_socket_is_already_gone(self):
+        self.transport._authenticated = True
+        self.wire.send_json.side_effect = RuntimeError("Socket is not connected")
+        self.transport.close()
+        self.wire.close.assert_called_once()
+        self.assertFalse(self.transport._authenticated)
+
     def test_outbound_requests_have_host_stream_and_increasing_sequence(self):
         self.transport.send_json({"id": 1, "method": "initialize"})
         self.transport.send_json({"method": "initialized"})
@@ -29,7 +36,7 @@ class RelayTransportTest(unittest.TestCase):
         self.assertEqual(first["message"]["method"], "initialize")
 
     def test_large_request_is_chunked_without_changing_rpc_or_sequence(self):
-        request = {"id": 1, "method": "turn/start", "params": {"text": "я" * 120000}}
+        request = {"id": 1, "method": "turn/start", "params": {"text": "СЏ" * 120000}}
         self.transport.send_json(request)
         chunks = [call.args[0] for call in self.wire.send_json.call_args_list]
         self.assertGreater(len(chunks), 1)
@@ -51,7 +58,7 @@ class RelayTransportTest(unittest.TestCase):
         self.assertIsNone(self.transport._accept(self.envelope(stream_id="other")))
 
     def test_chunked_unicode_response_reassembles_across_byte_boundaries(self):
-        response = {"result": {"text": "Привет"}}
+        response = {"result": {"text": "РџСЂРёРІРµС‚"}}
         raw = json.dumps(response, ensure_ascii=False).encode()
         parts = (raw[:24], raw[24:])
         for index, part in enumerate(parts):

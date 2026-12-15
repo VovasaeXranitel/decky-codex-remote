@@ -16,6 +16,6 @@ These images illustrate the released **Codex Remote 0.2.1** frontend. They are b
 - `chats-0.2.1.png`: chat picker with human-readable titles.
 - `approval-0.2.1.png`: request-specific command approval.
 
-The renderer uses the real production frontend, with simulated backend responses and Decky components. The command results shown in the images are sample data, not evidence that those commands ran during capture. Fonts, native text fields, focus styling, and surrounding SteamOS UI can differ on a physical Steam Deck.
+The renderer uses the real production frontend, with simulated backend responses and Decky components. The command results shown in the images are sample data, not evidence that those commands ran during capture. Fonts, native text fields, focus styling, and surrounding UI can differ on SteamOS.
 
 Capture checks exercised the chat picker and approval response and found no browser runtime errors. These checks do not verify physical controller behavior. No image editing or AI image generation was used.

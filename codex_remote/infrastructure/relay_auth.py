@@ -21,6 +21,7 @@ class RelayAuth:
         self._key = None
         self._lock = threading.RLock()
         self._flow: StepUpLogin | None = None
+        self._login_kind: str | None = None
         self._worker: threading.Thread | None = None
         self._message = "Sign in to ChatGPT, authorize this Deck, then pair your PC."
         self._url = ""
@@ -45,11 +46,13 @@ class RelayAuth:
 
     def status(self) -> dict:
         with self._lock:
-            return {"ok": True, "hasAccount": bool(self._saved.get("tokens")), "authorized": bool(self._saved.get("controller")),
+            return {"ok": True, "hasAccount": bool(self._saved.get("tokens")), "authorized": bool(self._saved.get("controller")) and not (self._flow and self._login_kind == "account"),
                     "waitingForBrowser": self._flow is not None, "authorizationUrl": self._url,
                     "message": self._message, "keyStorage": "file_0600"}
 
     def _api(self) -> RelayApi:
+        if self._flow is not None and self._login_kind == "account":
+            raise RuntimeError("Finish or cancel account login before using Relay")
         tokens = self._saved.get("tokens") or {}
         access = tokens.get("access_token") or ""
         if not access:
@@ -89,6 +92,7 @@ class RelayAuth:
             flow = StepUpLogin(api.account_id if api else None,
                                scope="codex.remote_control.enroll" if api else "openid profile email offline_access")
             self._flow = flow
+            self._login_kind = kind
             self._url = flow.url
             self._message = "Complete the login in your browser. You can paste the localhost callback URL here if it cannot open."
             self._worker = threading.Thread(target=self._finish_login, args=(kind, flow), name="CodexRelayLogin", daemon=True)
@@ -114,16 +118,19 @@ class RelayAuth:
         try:
             result = flow.wait_tokens()
             with self._lock:
+                if flow.failed or self._flow is not flow:
+                    return
                 if kind == "account":
                     claims = jwt_claims(result["access_token"])
                     account = claims.get("https://api.openai.com/auth", {}).get("chatgpt_account_id")
                     if not account:
                         raise ValueError("ChatGPT login did not return an account identity")
                     tokens = {**result, "account_id": account}
-                    RelayApi({"tokens": tokens})
+                    api = RelayApi({"tokens": tokens})
                     previous = (self._saved.get("tokens") or {}).get("account_id")
                     self._saved["tokens"] = tokens
-                    if previous != account:
+                    controller = self._saved.get("controller") or {}
+                    if previous != account or controller.get("account_user_id") not in api.user_ids:
                         self._saved.pop("controller", None)
                         self._cached = None
                     self._save()
@@ -136,8 +143,10 @@ class RelayAuth:
                 self._message = f"Relay login failed: {exc}"
         finally:
             with self._lock:
-                self._flow = None
-                self._url = ""
+                if self._flow is flow:
+                    self._flow = None
+                    self._login_kind = None
+                    self._url = ""
 
     def _enroll(self, step_up: str) -> None:
         api = self._api()

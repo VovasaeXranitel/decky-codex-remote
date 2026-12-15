@@ -32,14 +32,18 @@ class Plugin:
         return Plugin._read_settings(self)
 
     async def set_settings(self, settings: dict[str, Any]) -> dict[str, Any]:
+        previous = Plugin._read_settings(self)
         next_settings = Plugin._settings_store(self).write(settings)
-        Plugin._client.configure(next_settings)
+        if next_settings["relayEnvironmentId"] != previous["relayEnvironmentId"]:
+            Plugin._reset_client(self, next_settings)
+        else:
+            Plugin._client.configure(next_settings)
         return next_settings
 
     async def get_state(self) -> dict[str, Any]:
         settings = Plugin._read_settings(self)
         if not computer_selected(settings):
-            return DISCONNECTED_STATE
+            return {**DISCONNECTED_STATE, "sessionId": Plugin._client.session_id}
         Plugin._client.configure(settings)
         return Plugin._client.state()
 
@@ -67,6 +71,10 @@ class Plugin:
 
     async def relay_login(self, kind: str) -> dict[str, Any]:
         try:
+            if kind == "account":
+                settings = Plugin._read_settings(self)
+                settings = Plugin._settings_store(self).write({**settings, "relayEnvironmentId": ""})
+                Plugin._reset_client(self, settings)
             return Plugin._relay(self).start_login(kind)
         except Exception as exc:
             return {**Plugin._relay(self).status(), "ok": False, "message": str(exc)}
@@ -93,11 +101,20 @@ class Plugin:
             return {**Plugin._relay(self).status(), "ok": False, "message": str(exc)}
 
     async def relay_revoke(self) -> dict[str, Any]:
-        Plugin._client.disconnect()
+        Plugin._reset_client(self, Plugin._read_settings(self))
         try:
             return Plugin._relay(self).revoke()
         except Exception as exc:
             return {**Plugin._relay(self).status(), "ok": False, "message": str(exc)}
+
+    def _reset_client(self, settings: dict[str, Any]) -> None:
+        # Never reuse an old worker or its cached data across identity/PC boundaries.
+        Plugin._client.disconnect()
+        client = CodexAppClient()
+        client._relay_auth = Plugin._relay(self)
+        client.configure(settings)
+        client.disconnect()  # A new context requires an explicit Connect action.
+        Plugin._client = client
 
     def _relay(self) -> RelayAuth:
         if Plugin._relay_auth is None:
@@ -108,9 +125,12 @@ class Plugin:
         Plugin._client.disconnect()
         return {"ok": True, "message": "Disconnected."}
 
-    async def send_action(self, action: str, payload: str | None = None) -> dict[str, Any]:
-        Plugin._client.configure(Plugin._read_settings(self))
-        return Plugin._client.send_action(action, payload)
+    async def send_action(self, action: str, payload: str | None = None, session_id: str = "") -> dict[str, Any]:
+        client = Plugin._client
+        if not session_id or session_id != client.session_id:
+            raise ValueError("Connection changed. Refresh the chat before sending an action.")
+        client.configure(Plugin._read_settings(self))
+        return client.send_action(action, payload)
 
     async def select_thread(self, thread_id: str) -> dict[str, Any]:
         Plugin._client.configure(Plugin._read_settings(self))

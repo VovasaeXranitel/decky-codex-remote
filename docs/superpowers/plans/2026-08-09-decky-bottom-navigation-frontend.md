@@ -410,7 +410,7 @@ Expected: `build/CodexRemote.zip` exists and `build/CodexRemote/package.json` re
 
 - [ ] **Step 5: Install on Steam Deck**
 
-Use the existing SSH key and install package to `/home/deck/homebrew/plugins/CodexRemote`. Do not print secrets or tokens in logs.
+For optional integration testing, use a separately configured SSH connection to install the package in `/home/deck/homebrew/plugins/CodexRemote`. Do not print secrets or tokens in logs.
 
 - [ ] **Step 6: Verify Decky service**
 

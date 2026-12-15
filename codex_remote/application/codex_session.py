@@ -2,6 +2,7 @@ import json
 import socket
 import threading
 import time
+import uuid
 from typing import Any
 
 from codex_remote.domain.models import computer_selected, normalize_settings
@@ -13,6 +14,7 @@ from codex_remote.infrastructure.relay_transport import RelayTransport
 
 class CodexSession:
     def __init__(self) -> None:
+        self._session_id = uuid.uuid4().hex
         self._relay_auth = None
         self._lock = threading.RLock()
         self._connected = False
@@ -56,11 +58,16 @@ class CodexSession:
             "messages": ["Sign in to ChatGPT, authorize this Deck and select your paired PC."],
         }
 
+    @property
+    def session_id(self) -> str:
+        return self._session_id
+
     def configure(self, settings: dict[str, Any]) -> None:
         normalized = normalize_settings(settings)
 
         with self._lock:
-            if normalized == self._settings:
+            if self._settings and normalized["relayEnvironmentId"] == self._settings["relayEnvironmentId"]:
+                self._settings = normalized  # autoRefresh is a UI preference, not a transport change.
                 return
             self.disconnect()
             self._settings = normalized
@@ -115,7 +122,7 @@ class CodexSession:
     def state(self) -> dict[str, Any]:
         self._start_connection()
         with self._lock:
-            state = dict(self._last_state)
+            state = {**self._last_state, "sessionId": self._session_id}
             state["messages"] = list(dict.fromkeys([*state.get("messages", []), *self._messages]))[-5:]
             self._pending_approval = self._current_request("approval")
             if self._pending_approval:
@@ -185,6 +192,9 @@ class CodexSession:
         while not self._stop.is_set():
             try:
                 self._connect_socket()
+                if self._stop.is_set():
+                    self._transport.close()
+                    return
                 with self._lock:
                     self._connected = False
                     self._error = "Initializing Codex App Server connection..."
@@ -192,7 +202,7 @@ class CodexSession:
                     "clientInfo": {
                         "name": "codex-remote-decky",
                         "title": "Codex Remote",
-                        "version": "0.3.0-relay.4",
+                        "version": "0.3.0-relay.5",
                     },
                     "capabilities": {"experimentalApi": True, "requiredHumanApproval": True},
                 }, timeout=8)

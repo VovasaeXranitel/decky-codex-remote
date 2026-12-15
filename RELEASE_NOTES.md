@@ -1,6 +1,12 @@
-# Codex Remote v0.3.0-relay.4
+# Codex Remote v0.3.0-relay.5
 
 Connect Steam Deck to your Codex desktop app through ChatGPT Relay. This alpha replaces direct LAN/URL connections with browser sign-in, separate Deck authorization, manual PC pairing and PC selection.
+
+## Security update
+
+Account login, PC switching and revocation now retire cached session authority; stale UI actions are rejected using a fresh session identifier. Prototype-named question IDs no longer crash the UI. The legacy Rollup preset and its vulnerable build dependency graph were removed, with zero advisories in the updated lockfile. See [the security audit](docs/security-audit-2026-12-15.md) for reproduction evidence, archive verification and scope.
+
+Starting an account login clears the selected PC. Select a PC and press Connect again after authorization.
 
 ## Setup and upgrade
 
@@ -23,11 +29,9 @@ The Deck needs outbound HTTPS/WSS access to OpenAI. Configure any required VPN o
 
 ## Validation
 
-- Python: 75 discovered tests. Windows skips two Linux key-provider tests and three schema-dependent tests; Steam Deck runs the Linux tests and skips the three schema-dependent tests.
+- Python: 86 discovered tests. Windows skips two Linux key-provider tests and three schema-dependent tests; Linux runs the key-provider tests and skips the three schema-dependent tests.
 - All three generated-schema contract tests and the isolated, signed-out stdio smoke test passed against Codex 0.177.1.
-- All 10 frontend tests, TypeScript checks and the packaged build passed.
-- Physical Steam Deck: independent login/authorization, manual pairing, a real model reply in an isolated profile, credential reuse and reconnect passed during Relay development.
-- The installed Relay-only build connected to the working desktop app, loaded 15 chats and a large transcript, and passed account/authorization/PC diagnostics. No test message was sent into existing desktop work.
+- All 12 frontend tests, three emitted-bundle tests, TypeScript checks and the packaged build passed.
 
 ## Limits
 

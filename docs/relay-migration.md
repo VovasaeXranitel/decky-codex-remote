@@ -1,6 +1,6 @@
 # ChatGPT Relay migration
 
-Implemented and deployed to a physical Steam Deck as `0.3.0-relay.4` on 2026-12-15. ChatGPT Relay is the plugin's only connection method.
+ChatGPT Relay became the plugin's only connection method in `0.3.0-relay.4`.
 
 ## Connection flow
 
@@ -43,24 +43,18 @@ The main `settings.json` now contains only:
 
 The separate `relay/` directory contains OAuth/controller credentials and the Deck's device key. The settings migration leaves it intact. Credentials are persisted atomically; private files use mode 0600 and private directories use mode 0700 on Linux. Account/controller details are excluded from public status responses and the installation ZIP. See [SECURITY.md](../SECURITY.md) for the software-key limitation and revocation behavior.
 
-## Validation record
+## Validation coverage
 
-- 75 Python tests discovered on Windows and Steam Deck. Windows skips two Linux-only OpenSSL key tests and three generated-schema tests; Deck runs the Linux key tests and skips the three generated-schema tests.
-- Three generated-schema tests passed separately against Codex 0.177.1, covering notifications, approval responses and user-input responses. The isolated signed-out smoke test initializes App Server over stdio and reads account/thread state without using a real account or performing inference.
-- Ten frontend logic tests, TypeScript checking, frontend build and ZIP packaging passed.
-- During Relay implementation, an isolated PC profile and a physical Deck completed account login, controller authorization, enrollment, manual pairing, real model responses and reconnect with saved credentials. Temporary model-test chats were archived.
-- The final Relay-only package was loaded through Decky's plugin reload API. The existing identity and PC selection survived, 15 working-desktop chats and a transcript of more than 980 items loaded, and all three Relay diagnostics passed. The current settings UI contained Relay controls and no legacy network controls.
-- No test prompt was sent to an existing desktop-work conversation. These checks do not replace testing every physical controller interaction.
+- Python tests cover session isolation, explicit approvals, history, OAuth callbacks, controller identity, transport routing and credential handling on Windows and Linux.
+- Generated-schema contracts and an isolated signed-out stdio smoke test check compatibility with Codex 0.177.1.
+- Frontend tests, TypeScript checks and emitted-bundle tests cover answer handling, rendering and Decky API compatibility.
+- Source-only integration harnesses support isolated login, pairing, model-response and reconnect checks. See [experiments/README.md](../experiments/README.md) for usage and [the security audit](security-audit-2026-12-15.md) for validation results.
 
-The source-only harnesses and their usage are documented in [experiments/README.md](../experiments/README.md). Tests, harnesses, generated schemas, private profiles and credentials are excluded from the runtime ZIP.
+Tests, harnesses, generated schemas, private profiles and credentials are excluded from the runtime ZIP.
 
-## SteamOS deployment and network routing
+## Network requirements
 
-VPN configuration is separate from the plugin. On the tested Deck, a headless Throne system service supplies Internet routing in TUN mode while preserving LAN access. This device-specific VPN setup is not installed or configured by the plugin package.
-
-The initial VPN installation placed approximately 174 MiB of runtime files on SteamOS's small `/var` partition and exhausted it. The runtime and persistent data were moved to `/home/deck/.local/share/throne-daemon/{runtime,data}` and `throne.service` was updated. The old `/var/lib/throne-install` and `/var/lib/throne` paths are only compatibility symlinks for persisted application paths. After relocation, `/var` used about 40 MiB (19%), with 174 MiB available. The VPN remained enabled and its control API and OpenAI HTTPS access were verified.
-
-All integration staging directories, temporary deployment archives, installation reports and plugin backups were removed from the tested Deck after validation. The temporary SSH key was revoked and removed. The installed plugin, its Relay identity and the active VPN files were retained. No account identifiers, pairing codes, passwords or subscription URLs are part of this record.
+The controller and PC need outbound HTTPS/WSS access to OpenAI. Configure any required VPN or network routing separately in the operating system. The plugin package does not install VPN software or manage system routing.
 
 ## Known limits
 

@@ -1,4 +1,5 @@
 export type CodexState = {
+  sessionId: string;
   status: "disconnected" | "idle" | "working" | "approval";
   thread: string;
   threadId: string;
@@ -77,6 +78,7 @@ export type DiagnosticCheck = {
 export type DiagnosticResult = { ok: boolean; checks: DiagnosticCheck[] };
 
 export const defaultState: CodexState = {
+  sessionId: "",
   status: "disconnected",
   thread: "Codex",
   threadId: "",

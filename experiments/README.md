@@ -2,19 +2,9 @@
 
 The harnesses in this directory are excluded from the plugin ZIP. The reusable relay modules under `codex_remote/infrastructure/` are packaged.
 
-## Verified on 2026-12-14
+## Test scope
 
-With Codex 0.177.1 and a physical Steam Deck on SteamOS 3.9.8:
-
-- Independent account login and browser Remote Control step-up completed on Deck.
-- The Deck created its own OpenSSL device key and enrolled as a controller.
-- A manual host pairing code was claimed and the paired PC appeared online.
-- Protocol-v3 relay WebSocket authentication, JSON-RPC initialization, account reads and thread listing passed.
-- A normal temporary chat returned `RELAY_SMOKE_OK` from the real model over the relay and was archived.
-- Reconnect and a new process loaded the saved Deck credentials and connected without another browser login.
-- The installed Decky plugin paired a test PC through its settings UI and received `RELAY_DECKY_OK` using the real Decky backend, after fixing embedded-Python CA discovery and OpenSSL subprocess library paths.
-
-Model-response tests used an isolated PC profile. Separately, the installed plugin was paired with the working desktop app, listed 15 chats and read a large transcript. No test message was sent into existing desktop work. Pair the desktop app's own host in its connection settings to control desktop work.
+These tools support isolated checks of account login, controller enrollment, manual pairing, protocol-v3 streams, model responses and reconnect. Use separate test profiles and temporary chats for integration checks. Pair the desktop app's own host when testing access to desktop conversations.
 
 ## Harnesses
 

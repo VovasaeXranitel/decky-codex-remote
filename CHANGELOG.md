@@ -1,17 +1,26 @@
 # Changelog
 
+## 0.3.0-relay.5 - 2026-12-15
+
+- Retire old account/PC sessions and cached UI data before identity changes; reject actions from stale session identifiers.
+- Bind saved controllers to the actual workspace member and handle already-closed streams during disconnect.
+- Prevent prototype-named question IDs from crashing input rendering.
+- Remove the vulnerable legacy build preset, retain required Decky globals and fail unresolved imports. The updated dependency audit reports zero advisories.
+- Add session/input/bundle regressions, dependency auditing, a read-only CI token and Linux security tests.
+- Record artifact verification and the security review in [the audit report](docs/security-audit-2026-12-15.md).
+
 ## 0.3.0-relay.4 - 2026-12-15
 
 - Load the Linux system CA bundle in Decky's embedded Python for HTTPS and WSS while retaining certificate and hostname verification.
 - Restore system library paths for OpenSSL subprocesses launched from Decky's frozen Python runtime.
 - Expose recent session errors in the activity messages even when the initial chat refresh fails.
-- Reassemble fragmented WebSocket messages, preserve partial reads across socket timeouts, and accept binary JSON relay envelopes. Verified against the working desktop host with 15 chats and a large transcript.
+- Reassemble fragmented WebSocket messages, preserve partial reads across socket timeouts, and accept binary JSON relay envelopes.
 - Add browser login, separate controller authorization, device-key proofs, pairing and PC selection on Deck.
 - Carry the existing chat/session protocol through a protocol-v3 relay stream, with bounded chunk assembly and a new stream on reconnect.
 - Make ChatGPT Relay the only connection method. Remove LAN discovery, direct URLs, capability tokens, HTTP proxy settings and host-side login controls.
 - Migrate saved settings to PC selection and live updates, preserving the separate Relay identity with restricted file permissions.
-- Add real Deck/host test harnesses and tests for callback identity, token binding, chunk routing, stream gaps and credential redaction.
-- Verify a real model reply and reconnect from SteamOS using Codex 0.177.1. The relay protocol is unofficial and the Linux file-backed key is experimental.
+- Add isolated controller/host test harnesses and tests for callback identity, token binding, chunk routing, stream gaps and credential redaction.
+- Verify model replies and reconnect using isolated integration fixtures with Codex 0.177.1. The relay protocol is unofficial and the Linux file-backed key is experimental.
 
 ## 0.2.1 - 2026-12-11
 
@@ -49,7 +58,7 @@ Restore controller navigation around the transcript.
 
 ## 0.1.37 - 2026-08-11
 
-Fix physical Steam Deck navigation and chat selection.
+Fix controller navigation and chat selection.
 
 - Register the transcript as a native Steam Navigation focus target so D-pad, sticks, and controller buttons can scroll it.
 - Open explicitly selected chats through `thread/read` without waiting for or stealing another Codex client's writer lock.

@@ -2,9 +2,12 @@ name: Build
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'codex/**']
   pull_request:
     branches: [main]
+
+permissions:
+  contents: read
 
 jobs:
   build:
@@ -21,7 +24,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - run: pnpm install --frozen-lockfile
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - run: pnpm audit --audit-level low
       - run: pnpm run test:frontend
       - run: pnpm exec tsc --noEmit
       - run: python -m unittest discover -s tests -p 'test_*.py' -v
@@ -29,7 +33,17 @@ jobs:
       - run: npm install --prefix .downloads/codex-compat --no-save --ignore-scripts @openai/codex@0.177.1
       - run: python scripts/check_app_server.py --package-root .downloads/codex-compat/node_modules/@openai
       - run: pnpm run package
+      - run: pnpm run test:bundle
       - uses: actions/upload-artifact@v4
         with:
           name: CodexRemote
           path: build/CodexRemote.zip
+
+  linux-security:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m unittest discover -s tests -p 'test_*.py' -v

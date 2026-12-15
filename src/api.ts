@@ -12,7 +12,7 @@ import type {
 export const getSettings = callable<[], Settings>("get_settings");
 export const setSettings = callable<[Settings], Settings>("set_settings");
 export const getState = callable<[], CodexState>("get_state");
-export const sendAction = callable<[string, string?], CodexState>("send_action");
+export const sendAction = callable<[string, string | undefined, string], CodexState>("send_action");
 export const selectThread = callable<[string], CodexState>("select_thread");
 export const loadHistory = callable<[string, string], CodexState>("load_history");
 export const connectServer = callable<[], ConnectionCheck>("connect");
