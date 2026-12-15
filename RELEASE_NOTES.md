@@ -1,4 +1,4 @@
-# Codex Remote v0.3.0-relay.5
+# Codex Remote v0.2.2
 
 Connect Steam Deck to your Codex desktop app through ChatGPT Relay. This alpha replaces direct LAN/URL connections with browser sign-in, separate Deck authorization, manual PC pairing and PC selection.
 

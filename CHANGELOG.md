@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.3.0-relay.5 - 2026-12-15
+## 0.2.2 - 2026-12-15
 
 - Retire old account/PC sessions and cached UI data before identity changes; reject actions from stale session identifiers.
 - Bind saved controllers to the actual workspace member and handle already-closed streams during disconnect.
@@ -8,8 +8,6 @@
 - Remove the vulnerable legacy build preset, retain required Decky globals and fail unresolved imports. The updated dependency audit reports zero advisories.
 - Add session/input/bundle regressions, dependency auditing, a read-only CI token and Linux security tests.
 - Record artifact verification and the security review in [the audit report](docs/security-audit-2026-12-15.md).
-
-## 0.3.0-relay.4 - 2026-12-15
 
 - Load the Linux system CA bundle in Decky's embedded Python for HTTPS and WSS while retaining certificate and hostname verification.
 - Restore system library paths for OpenSSL subprocesses launched from Decky's frozen Python runtime.
