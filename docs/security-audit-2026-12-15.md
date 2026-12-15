@@ -50,7 +50,7 @@ The legacy preset and its unused JSON/asset/delete/merge plugins were removed. T
 
 `pnpm audit --json` returned zero vulnerabilities after the lockfile update. No advisory was hidden through an ignore list or audit exclusion. CI installs with lifecycle scripts disabled, uses a read-only repository token, checks both runtime and build dependencies, and tests the final emitted bundle. A Linux job covers Unix file permissions, symlink rejection and the OpenSSL key provider. CI also runs for `codex/**` branches.
 
-A bundle test boots the emitted ESM under simulated Decky API versions 3 and 1, renders the Quick Access/settings routes, verifies manifest/global injection and checks that only the two reviewed runtime dependency packages appear in its source map. This protects the build-preset replacement, without presenting the simulation as a physical SteamOS test.
+A bundle test boots the emitted ESM under simulated Decky API versions 3 and 1, renders the Quick Access/settings routes, verifies manifest/global injection and checks that only the two reviewed runtime dependency packages appear in its source map. This validates bundle initialization and rendering; native controller input requires separate integration testing.
 
 ## Reviewed security boundaries
 
@@ -66,8 +66,8 @@ No additional exploitable issue was established in these reviewed boundaries. Fo
 
 ## Validation and limits
 
-Local validation passed: 86 Python tests discovered (five platform/schema skips on Windows), all three generated-schema contract tests and the isolated signed-out stdio smoke against Codex 0.177.1, 12 frontend logic tests, three emitted-bundle tests, TypeScript checks, packaging and a zero-advisory dependency scan. Linux-specific tests are run by the added Linux CI job. The audit/fix used synthetic credentials and fixtures; no real-account attack was attempted and no test prompt was sent to production chats.
+Local validation passed: 86 Python tests discovered (five platform/schema skips on Windows), all three generated-schema contract tests and the isolated signed-out stdio smoke against Codex 0.177.1, 12 frontend logic tests, three emitted-bundle tests, TypeScript checks, packaging and a zero-advisory dependency scan. Linux-specific tests are run by the added Linux CI job. Validation used synthetic credentials and isolated fixtures.
 
-The audit was performed by one reviewer. It does not audit all upstream Decky Loader, Steam, SteamOS, OpenAI or VPN implementations, prove the absence of every vulnerability, or rescan an installed Deck with the new package. The hardware-backed-key limitation remains documented in [SECURITY.md](../SECURITY.md). The historical v0.2.1 release is unchanged; future registry badges depend on which release/hash the registry scans and its policy. A zero local dependency result does not itself remove a historical registry warning.
+The audit was performed by one reviewer. It does not audit all upstream Decky Loader, Steam, SteamOS or OpenAI implementations, or prove the absence of every vulnerability. The hardware-backed-key limitation remains documented in [SECURITY.md](../SECURITY.md). The historical v0.2.1 release is unchanged; future registry badges depend on which release/hash the registry scans and its policy. A zero local dependency result does not itself remove a historical registry warning.
 
-The immutable source-audit report covers the baseline revision; this document records remediation and build evidence for the security branch. Reproduction fixtures and regression tests live under `tests/`; deployment archives and downloaded audit material remain ignored development artifacts.
+The immutable source-audit report covers the baseline revision; this document records remediation and build evidence for the security branch. Reproduction fixtures and regression tests live under `tests/`.

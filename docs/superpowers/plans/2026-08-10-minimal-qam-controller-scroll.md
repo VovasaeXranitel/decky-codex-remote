@@ -16,7 +16,7 @@
 6. Simplify CSS, remove duplicate headers and frames, add stable spacing and icon controls.
 7. Build and run frontend/backend tests.
 8. Package and install on the live Steam Deck.
-9. Verify focus navigation and scroll inputs through CDP plus physical-Deck-visible behavior, inspect logs, and capture final screenshots.
+9. Verify focus navigation and scroll inputs through CDP plus native controller behavior, inspect logs, and capture final screenshots.
 
 ## Verification
 

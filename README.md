@@ -8,9 +8,7 @@ Control Codex from your Steam Deck, without leaving the game.
 
 A Decky Loader plugin for following Codex conversations, replying, and handling approvals from the Quick Access panel. Connect to your PC through ChatGPT Relay with your own ChatGPT account.
 
-> **Relay alpha (0.3.0-relay.5).** ChatGPT Relay is the only connection method. Relay enrollment, pairing, initialization, account/thread reads, a real model reply, and reconnect were tested from a physical Steam Deck with Codex 0.177.1. The relay controller uses an undocumented, version-sensitive protocol.
-
-The download badge updates automatically through [Shields.io](https://shields.io/badges/git-hub-downloads-all-assets-all-releases), using GitHub release statistics. It counts release-file downloads across all versions, not unique people or active installations. Badge caching can delay updates; no manual README edits are needed to refresh the count.
+> **Relay alpha (0.3.0-relay.5).** ChatGPT Relay is the only connection method. The relay controller uses an undocumented, version-sensitive protocol.
 
 ## Screenshots
 
@@ -77,11 +75,11 @@ The Deck needs outbound access to both `auth.openai.com` and `chatgpt.com`. A sy
 
 To test a standalone CLI host instead of the desktop app, use `codex remote-control start` and `codex remote-control pair`. That host is separate from the desktop app's running server; pair the desktop host to control desktop work.
 
-The source-only [relay test harnesses](experiments/README.md) exercise isolated hosts and a real Deck controller. They are excluded from the installable ZIP. Relay runtime modules are included; the integration remains unofficial and can break when the service changes.
+The source-only [relay test harnesses](experiments/README.md) exercise isolated Relay hosts and controllers. They are excluded from the installable ZIP. Relay runtime modules are included; the integration remains unofficial and can break when the service changes.
 
 Upgrading preserves your paired PC selection and the separate Relay credentials. Saved LAN addresses, capability tokens and proxy settings are removed automatically. Older installations without Relay authorization need to complete the steps above.
 
-For the architecture, migration details, validation results and SteamOS deployment notes, see [Relay migration](docs/relay-migration.md).
+For the architecture, migration details and validation coverage, see [Relay migration](docs/relay-migration.md).
 
 The [security audit](docs/security-audit-2026-12-15.md) explains the historical DeckyHub warning, artifact verification and fixes in 0.3.0-relay.5.
 
@@ -93,7 +91,7 @@ The [security audit](docs/security-audit-2026-12-15.md) explains the historical 
 | Decky Loader | Stable **3.3.1** and beta **4.0.0-pre2** interfaces checked; frontend build/type checks with old and new Decky libraries. |
 | Build dependencies | `@decky/api` **1.2.0**, `@decky/ui` **5.0.4**; older loader API fallback retained. |
 
-Generated-schema contracts, isolated stdio initialization, Relay account/thread reads, and browser UI interactions were tested. The installed plugin was also tested on a physical Steam Deck; the browser harness does not emulate controller input.
+Automated checks cover protocol schemas, isolated stdio initialization, session boundaries and browser rendering. Native SteamOS controller input requires separate integration testing.
 
 ## Troubleshooting
 

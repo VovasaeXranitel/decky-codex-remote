@@ -29,11 +29,9 @@ The Deck needs outbound HTTPS/WSS access to OpenAI. Configure any required VPN o
 
 ## Validation
 
-- Python: 86 discovered tests. Windows skips two Linux key-provider tests and three schema-dependent tests; Steam Deck runs the Linux tests and skips the three schema-dependent tests.
+- Python: 86 discovered tests. Windows skips two Linux key-provider tests and three schema-dependent tests; Linux runs the key-provider tests and skips the three schema-dependent tests.
 - All three generated-schema contract tests and the isolated, signed-out stdio smoke test passed against Codex 0.177.1.
 - All 12 frontend tests, three emitted-bundle tests, TypeScript checks and the packaged build passed.
-- Physical Steam Deck: independent login/authorization, manual pairing, a real model reply in an isolated profile, credential reuse and reconnect passed during Relay development.
-- The previously installed 0.3.0-relay.4 build connected to the working desktop app, loaded 15 chats and a large transcript, and passed account/authorization/PC diagnostics. No test message was sent into existing desktop work.
 
 ## Limits
 
