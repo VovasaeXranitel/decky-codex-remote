@@ -1,6 +1,6 @@
 # Security audit РІР‚вЂќ 2026-12-15
 
-Scope: all first-party plugin runtime code, UI, local credential/key lifecycle, build/package configuration, source-only harnesses and dependency reachability at `f1a8408`. Fixes are prepared as `0.3.0-relay.5` on `codex/security-audit`. The published v0.2.1 ZIP was separately checked for source consistency and bundled dependency code.
+Scope: all first-party plugin runtime code, UI, local credential/key lifecycle, build/package configuration, source-only harnesses and dependency reachability at `f1a8408`. Fixes implemented on `codex/security-audit` are included in `0.2.2`. The published v0.2.1 ZIP was separately checked for source consistency and bundled dependency code.
 
 ## Findings and fixes
 

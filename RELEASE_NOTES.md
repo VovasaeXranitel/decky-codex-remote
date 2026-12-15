@@ -1,4 +1,4 @@
-# Codex Remote v0.3.0-relay.5
+# Codex Remote v0.2.2
 
 Connect Steam Deck to your Codex desktop app through ChatGPT Relay. This alpha replaces direct LAN/URL connections with browser sign-in, separate Deck authorization, manual PC pairing and PC selection.
 
@@ -29,7 +29,7 @@ The Deck needs outbound HTTPS/WSS access to OpenAI. Configure any required VPN o
 
 ## Validation
 
-- Python: 86 discovered tests. Windows skips two Linux key-provider tests and three schema-dependent tests; Linux runs the key-provider tests and skips the three schema-dependent tests.
+- Python: 88 discovered tests. Windows skips two Linux key-provider tests and three schema-dependent tests; Linux runs the key-provider tests and skips the three schema-dependent tests.
 - All three generated-schema contract tests and the isolated, signed-out stdio smoke test passed against Codex 0.177.1.
 - All 12 frontend tests, three emitted-bundle tests, TypeScript checks and the packaged build passed.
 

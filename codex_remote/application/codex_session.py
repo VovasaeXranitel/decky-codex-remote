@@ -202,7 +202,7 @@ class CodexSession:
                     "clientInfo": {
                         "name": "codex-remote-decky",
                         "title": "Codex Remote",
-                        "version": "0.3.0-relay.5",
+                        "version": "0.2.2",
                     },
                     "capabilities": {"experimentalApi": True, "requiredHumanApproval": True},
                 }, timeout=8)

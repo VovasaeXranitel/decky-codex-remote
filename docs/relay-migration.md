@@ -1,6 +1,6 @@
 # ChatGPT Relay migration
 
-ChatGPT Relay became the plugin's only connection method in `0.3.0-relay.4`.
+ChatGPT Relay became the plugin's only connection method in `0.2.2`.
 
 ## Connection flow
 
