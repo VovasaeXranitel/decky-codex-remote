@@ -85,7 +85,7 @@ class PluginIdentityBoundaryTest(unittest.IsolatedAsyncioTestCase):
     async def test_current_context_can_send_actions(self):
         self.old.send_action = Mock(return_value={"status": "idle"})
         self.assertEqual(await self.plugin.send_action("deny", "17", self.old.session_id), {"status": "idle"})
-        self.old.send_action.assert_called_once_with("deny", "17")
+        self.old.send_action.assert_called_once_with("deny", "17", session_id=self.old.session_id)
 
     async def test_refresh_preference_does_not_replace_the_session(self):
         await self.plugin.set_settings({"relayEnvironmentId": "pc-A", "autoRefresh": True})

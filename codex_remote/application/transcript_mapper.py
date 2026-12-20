@@ -4,6 +4,24 @@ from typing import Any
 
 
 class TranscriptMapper:
+    def detail(self, item: dict[str, Any]) -> str:
+        if item.get("type") in {"commandExecution", "execCommand"}:
+            parts = [str(item.get("command") or item.get("cmd") or "")]
+            if item.get("exitCode") is not None:
+                parts.append(f"Exit code: {item['exitCode']}")
+            parts.append(str(item.get("aggregatedOutput") or ""))
+        elif item.get("type") == "fileChange":
+            parts = []
+            for change in item.get("changes") or []:
+                kind = change.get("kind") or "change"
+                if isinstance(kind, dict):
+                    kind = kind.get("type", "change")
+                parts.append(f"{kind}: {change.get('path', '')}\n{change.get('diff') or 'No diff available.'}")
+        else:
+            raise ValueError("Unsupported detail type.")
+        text = "\n\n".join(filter(None, parts)) or "No details available."
+        return text if len(text) <= 65536 else text[:65536] + "\n[Truncated]"
+
     def transcript_from_thread(self, thread: dict[str, Any]) -> list[dict[str, Any]]:
         transcript: list[dict[str, Any]] = []
         for turn in thread.get("turns") or []:

@@ -1,8 +1,8 @@
-import { definePlugin, routerHook, toaster } from "@decky/api";
+import { definePlugin, routerHook } from "@decky/api";
 import { FaTerminal } from "react-icons/fa";
 
 import { QuickAccess } from "./QuickAccess";
-import { SETTINGS_ROUTE } from "./routes";
+import { CHAT_ROUTE, SETTINGS_ROUTE } from "./routes";
 import { SettingsRoute } from "./SettingsRoute";
 import { styles } from "./styles";
 
@@ -21,12 +21,10 @@ const StyledSettingsRoute = () => (
 );
 
 export default definePlugin(() => {
+  routerHook.addRoute(CHAT_ROUTE, () => (
+    <div className="codexRoot codexFull"><style>{styles}</style><QuickAccess full /></div>
+  ));
   routerHook.addRoute(SETTINGS_ROUTE, StyledSettingsRoute);
-
-  toaster.toast({
-    title: "Codex Remote",
-    body: "Ready.",
-  });
 
   return {
     name: "Codex Remote",
@@ -34,6 +32,9 @@ export default definePlugin(() => {
     content: <StyledQuickAccess />,
     icon: <FaTerminal />,
     alwaysRender: true,
-    onDismount: () => routerHook.removeRoute(SETTINGS_ROUTE),
+    onDismount: () => {
+      routerHook.removeRoute(CHAT_ROUTE);
+      routerHook.removeRoute(SETTINGS_ROUTE);
+    },
   };
 });

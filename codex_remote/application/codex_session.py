@@ -5,7 +5,7 @@ import time
 import uuid
 from typing import Any
 
-from codex_remote.domain.models import computer_selected, normalize_settings
+from codex_remote.domain.models import AuthorizationRequired, HostStreamLost, computer_selected, normalize_settings
 from codex_remote.application.transcript_mapper import TranscriptMapper
 from codex_remote.application.app_server_protocol import RpcError, approval_result
 from codex_remote.application.thread_history import ThreadHistory
@@ -17,7 +17,11 @@ class CodexSession:
         self._session_id = uuid.uuid4().hex
         self._relay_auth = None
         self._lock = threading.RLock()
+        self._action_context = threading.local()
+        self._starting_chat = False
+        self._start_supported = True
         self._connected = False
+        self._failure: str | None = None
         self._error = "Not connected."
         self._settings: dict[str, Any] = {}
         self._mapper = TranscriptMapper()
@@ -32,10 +36,14 @@ class CodexSession:
         self._read_only_selection = False
         self._history = ThreadHistory(self._rpc)
         self._refreshing = False
+        self._refresh_finished = threading.Event()
+        self._refresh_finished.set()
         self._selection_generation = 0
+        self._turn_generation = 0
         self._connection_enabled = True
         self._active_thread_id: str | None = None
         self._active_turn_id: str | None = None
+        self._turn_refresh_required = False
         self._threads: list[dict[str, Any]] = []
         self._messages: list[str] = []
         self._live_items: list[dict[str, Any]] = []
@@ -115,6 +123,12 @@ class CodexSession:
         self._transport.close()
         self._connected = False
         with self._lock:
+            self._session_id = uuid.uuid4().hex
+            self._failure = None
+            self._selection_generation += 1
+            self._active_turn_id = None
+            self._turn_refresh_required = True
+            self._turn_generation += 1
             self._requests.clear()
             self._pending_approval = None
             self._last_state = {**self._last_state, "status": "disconnected", "task": "Disconnected"}
@@ -123,7 +137,29 @@ class CodexSession:
         self._start_connection()
         with self._lock:
             state = {**self._last_state, "sessionId": self._session_id}
+            worker_alive = self._thread is not None and self._thread.is_alive()
+            phase = "ready" if self._connected else (
+                "reconnecting" if self._connection_enabled and worker_alive and state.get("threadId")
+                else "connecting" if self._connection_enabled and worker_alive else "offline"
+            )
+            state["connection"] = {"phase": phase}
+            if self._connected and self._start_supported:
+                state["workspaces"] = list(dict.fromkeys(t["cwd"] for t in self._threads if t.get("cwd")))
+            if not self._connected and self._connection_enabled and self._failure:
+                state["connection"]["reason"] = self._failure
+            if not self._connected:
+                state["status"] = "disconnected"
+                for field in ("pendingInput", "approvalText", "approvalRequest", "command"):
+                    state.pop(field, None)
             state["messages"] = list(dict.fromkeys([*state.get("messages", []), *self._messages]))[-5:]
+            waiting_threads = {r["params"].get("threadId") or self._active_thread_id for r in self._requests.values()}
+            state["threads"] = [
+                {**thread, "status": "approval" if thread["id"] in waiting_threads else thread["status"]}
+                for thread in state.get("threads", [])
+            ]
+            if not self._connected:
+                state["threads"] = [{**thread, "status": "disconnected"} for thread in state["threads"]]
+                return state
             self._pending_approval = self._current_request("approval")
             if self._pending_approval:
                 state["status"] = "approval"
@@ -134,28 +170,60 @@ class CodexSession:
                 state["approvalRequest"] = {"id": str(self._pending_approval["rpc_id"]), "method": self._pending_approval["method"]}
             pending_input = self._current_request("input")
             if pending_input:
+                state["status"] = "approval"
                 state["pendingInput"] = {"id": str(pending_input["rpc_id"]), "questions": pending_input["params"].get("questions", [])}
             return state
 
-    def send_action(self, action: str, payload: str | None = None) -> dict[str, Any]:
-        connection = self.connect()
-        if not connection["ok"]:
-            self._add_event("error", "Connection", connection["message"], "failed")
-            return self.state()
-        if action == "approve":
-            self._answer_approval(True, payload)
-        elif action == "deny":
-            self._answer_approval(False, payload)
-        elif action == "answer" and payload:
-            self._answer_input(json.loads(payload))
-        elif action == "pause":
-            self._interrupt()
-        elif action == "reply" and payload and payload.strip():
-            self._send_reply(payload.strip())
-        else:
-            self._add_message(f"Ignored action: {action}")
+    def send_action(self, action: str, payload: str | None = None, session_id: str | None = None) -> dict[str, Any]:
+        with self._lock:
+            if session_id is not None and session_id != self._session_id:
+                raise ValueError("Connection or chat changed. Refresh before sending an action.")
+            if not self._connected:
+                raise RuntimeError("Not connected. Nothing was sent; wait for recovery before sending again.")
+            self._action_context.session_id = self._session_id
+        try:
+            if action == "approve":
+                self._answer_approval(True, payload)
+            elif action == "deny":
+                self._answer_approval(False, payload)
+            elif action == "answer" and payload:
+                self._answer_input(json.loads(payload))
+            elif action == "pause":
+                self._interrupt()
+            elif action == "reply" and payload and payload.strip():
+                self._send_reply(payload.strip())
+            else:
+                raise ValueError("Unknown or empty action.")
+        finally:
+            del self._action_context.session_id
         self._refresh_snapshot()
         return self.state()
+
+    def start_chat(self, session_id: str, cwd: str, text: str) -> str:
+        with self._lock:
+            if (not self._connected or session_id != self._session_id or self._starting_chat
+                    or not self._start_supported or not cwd or not text.strip()
+                    or not any(t.get("cwd") == cwd for t in self._threads)):
+                raise ValueError("Check connection, workspace and message.")
+            self._starting_chat = True
+            self._action_context.session_id = session_id
+        try:
+            try:
+                result = self._rpc("thread/start", {"cwd": cwd, "approvalPolicy": "on-request",
+                                                     "approvalsReviewer": "user"}, timeout=12)
+            except RpcError as exc:
+                if exc.code == -32601:
+                    self._start_supported = False
+                raise
+            thread = result["thread"]
+            if not thread.get("id") or thread.get("cwd") != cwd:
+                raise RuntimeError("Unexpected workspace. Message not sent.")
+            self._rpc("turn/start", {"threadId": thread["id"], "input": [{"type": "text", "text": text}]}, timeout=12)
+            return thread["id"]
+        finally:
+            del self._action_context.session_id
+            with self._lock:
+                self._starting_chat = False
 
     def select_thread(self, thread_id: str) -> dict[str, Any]:
         connection = self.connect()
@@ -167,7 +235,9 @@ class CodexSession:
             self._add_message("No chat selected.")
             return self.state()
         with self._lock:
+            self._session_id = uuid.uuid4().hex
             self._selection_generation += 1
+            generation = self._selection_generation
             if self._active_thread_id != selected_id:
                 self._live_items = []
                 self._stream_items = {}
@@ -177,8 +247,32 @@ class CodexSession:
             self._read_only_selection = True
             self._active_turn_id = None
             self._pending_approval = None
-        self._refresh_snapshot(resume_unloaded=False)
+        deadline = time.monotonic() + 20
+        while not self._refresh_snapshot(resume_unloaded=False):
+            with self._lock:
+                if generation != self._selection_generation:
+                    raise RuntimeError("The chat selection changed while loading.")
+            remaining = deadline - time.monotonic()
+            if remaining <= 0 or not self._refresh_finished.wait(remaining):
+                break
+        with self._lock:
+            if generation != self._selection_generation:
+                raise RuntimeError("The chat selection changed while loading.")
+            if self._last_state.get("threadId") != selected_id:
+                self._selection_generation += 1
+                self._active_thread_id = self._last_state.get("threadId") or None
+                self._active_turn_id = None
+                self._turn_refresh_required = True
+                self._read_only_selection = True
+                raise RuntimeError("Could not load the selected chat. Try again.")
         return self.state()
+
+    def item_detail(self, session_id: str, thread_id: str, item_id: str) -> str:
+        with self._lock:
+            if (not self._connected or session_id != self._session_id or not item_id
+                    or thread_id != self._active_thread_id or thread_id != self._last_state.get("threadId")):
+                raise ValueError("Connection or chat changed.")
+            return self._mapper.detail(self._history.item(thread_id, item_id))
 
     def load_history(self, thread_id: str, cursor: str) -> dict[str, Any]:
         with self._lock:
@@ -202,14 +296,18 @@ class CodexSession:
                     "clientInfo": {
                         "name": "codex-remote-decky",
                         "title": "Codex Remote",
-                        "version": "0.2.2",
+                        "version": "0.3.0",
                     },
                     "capabilities": {"experimentalApi": True, "requiredHumanApproval": True},
                 }, timeout=8)
                 self._send_json({"method": "initialized", "params": {}})
-                self._refresh_snapshot(force=True)
+                if self._refresh_snapshot(force=True) is False:
+                    raise RuntimeError("Chat state is still loading")
                 with self._lock:
+                    if self._stop.is_set():
+                        return
                     self._connected = True
+                    self._failure = None
                     self._error = ""
                 next_refresh = time.monotonic() + 2.5
                 while not self._stop.is_set():
@@ -222,20 +320,33 @@ class CodexSession:
                         next_refresh = time.monotonic() + 2.5
             except Exception as exc:
                 with self._lock:
+                    if self._stop.is_set():
+                        return
                     self._connected = False
+                    self._session_id = uuid.uuid4().hex
+                    self._selection_generation += 1
+                    self._active_turn_id = None
+                    self._turn_refresh_required = True
+                    self._turn_generation += 1
                     self._requests.clear()
                     self._pending_approval = None
+                    self._read_only_selection = True
+                    self._live_items = []
+                    self._stream_items = {}
+                    self._stream_item = None
                     for pending in self._pending.values():
                         pending["error"] = {"code": -32000, "message": "App Server connection lost"}
                         pending["event"].set()
-                    self._error = f"Connection failed: {exc}"
-                    self._last_state = {
-                        "status": "disconnected",
-                        "thread": "Decky remote",
-                        "threadId": "",
-                        "threads": [],
-                        "task": "Codex App Server is not reachable",
-                        "transcript": [
+                    if isinstance(exc, AuthorizationRequired):
+                        self._failure, self._error = "auth", "Check ChatGPT authorization in Settings."
+                    elif isinstance(exc, HostStreamLost):
+                        self._failure, self._error = "host", "PC stream ended. Check Codex on your PC."
+                    elif isinstance(exc, (ConnectionError, socket.gaierror, TimeoutError)):
+                        self._failure, self._error = "network", "Connection interrupted. Check your network."
+                    else:
+                        self._failure, self._error = "unknown", "Connection failed. Run diagnostics in Settings."
+                    if not self._last_state.get("threadId"):
+                        self._last_state["transcript"] = [
                             {
                                 "id": "connection-error",
                                 "kind": "error",
@@ -243,9 +354,13 @@ class CodexSession:
                                 "body": self._error,
                                 "status": "failed",
                             }
-                        ],
-                        "messages": [self._error],
-                    }
+                        ]
+                    self._last_state.update(status="disconnected", task="Connection lost. Reconnecting...",
+                                            messages=[self._error])
+                    self._last_state["threads"] = [{**thread, "status": "disconnected"}
+                                                   for thread in self._last_state.get("threads", [])]
+                    for field in ("pendingInput", "approvalText", "approvalRequest", "command"):
+                        self._last_state.pop(field, None)
                 self._transport.close()
                 self._stop.wait(2)
 
@@ -262,7 +377,12 @@ class CodexSession:
             self._next_id += 1
             event = threading.Event()
             self._pending[request_id] = {"event": event}
-        self._send_json({"jsonrpc": "2.0", "id": request_id, "method": method, "params": params or {}})
+        try:
+            self._send_json({"jsonrpc": "2.0", "id": request_id, "method": method, "params": params or {}})
+        except Exception:
+            with self._lock:
+                self._pending.pop(request_id, None)
+            raise
 
         deadline = time.time() + timeout
         if threading.current_thread() is self._thread:
@@ -338,19 +458,7 @@ class CodexSession:
             with self._lock:
                 self._requests.pop(str(params.get("requestId")), None)
             return
-        if thread_id and self._active_thread_id and thread_id != self._active_thread_id:
-            return
-        if method == "thread/status/changed":
-            self._active_thread_id = params.get("threadId") or self._active_thread_id
-            self._refresh_snapshot()
-        elif method == "turn/started":
-            self._active_thread_id = params.get("threadId") or self._active_thread_id
-            turn = params.get("turn") or {}
-            self._active_turn_id = turn.get("id") or params.get("turnId") or self._active_turn_id
-            self._add_event("event", "Turn started", "Codex started working.", "running")
-        elif method == "turn/completed":
-            self._active_turn_id = None
-            self._pending_approval = None
+        if method == "turn/completed":
             with self._lock:
                 completed_turn = (params.get("turn") or {}).get("id")
                 self._requests = {
@@ -359,6 +467,25 @@ class CodexSession:
                     or pending["params"].get("turnId") != completed_turn
                     or (pending["kind"] == "input" and not pending["params"].get("isBlocking", True))
                 }
+        if thread_id and self._active_thread_id and thread_id != self._active_thread_id:
+            return
+        if method == "thread/status/changed":
+            self._active_thread_id = params.get("threadId") or self._active_thread_id
+            self._refresh_snapshot()
+        elif method == "turn/started":
+            with self._lock:
+                self._active_thread_id = params.get("threadId") or self._active_thread_id
+                turn = params.get("turn") or {}
+                self._active_turn_id = turn.get("id") or params.get("turnId") or self._active_turn_id
+                self._turn_generation += 1
+                self._last_state = {**self._last_state, "status": "working"}
+            self._add_event("event", "Turn started", "Codex started working.", "running")
+        elif method == "turn/completed":
+            with self._lock:
+                self._active_turn_id = None
+                self._turn_generation += 1
+                self._pending_approval = None
+                self._last_state = {**self._last_state, "status": "idle"}
             self._finish_stream_item()
             self._add_event("event", "Turn completed", "Codex finished the turn.", "completed")
             self._refresh_snapshot()
@@ -388,21 +515,25 @@ class CodexSession:
             plan = params.get("planType")
             self._add_event("event", "Account", f"{mode}{f' ({plan})' if plan else ''}", "completed")
 
-    def _refresh_snapshot(self, force: bool = False, resume_unloaded: bool = True) -> None:
+    def _refresh_snapshot(self, force: bool = False, resume_unloaded: bool = True) -> bool:
         with self._lock:
             if self._refreshing:
-                return
+                return False
             self._refreshing = True
+            self._refresh_finished.clear()
         try:
             self._refresh_snapshot_inner(force, resume_unloaded)
+            return True
         finally:
             with self._lock:
                 self._refreshing = False
+                self._refresh_finished.set()
 
     def _refresh_snapshot_inner(self, force: bool, resume_unloaded: bool) -> None:
         if not force and not self._connected:
             return
         generation = self._selection_generation
+        turn_generation = self._turn_generation
         try:
             loaded = self._rpc("thread/loaded/list", {"limit": 10}, timeout=4)
             loaded_ids = loaded.get("data") or []
@@ -416,7 +547,7 @@ class CodexSession:
             candidate_ids.extend(listed_ids)
             candidate_ids = list(dict.fromkeys(candidate_ids))
             if not candidate_ids:
-                self._last_state = {
+                self._publish_snapshot({
                     "status": "idle",
                     "thread": "No threads",
                     "threadId": "",
@@ -432,7 +563,7 @@ class CodexSession:
                         }
                     ],
                     "messages": ["No Codex threads were found."],
-                }
+                }, generation)
                 return
 
             thread_id = None
@@ -455,7 +586,7 @@ class CodexSession:
 
             summaries = self._thread_summaries(threads, loaded_ids)
             if not thread_id:
-                self._last_state = {
+                self._publish_snapshot({
                     "status": "idle",
                     "thread": "No available chats",
                     "threadId": "",
@@ -471,7 +602,7 @@ class CodexSession:
                         }
                     ],
                     "messages": ["No chat is currently available for remote control."],
-                }
+                }, generation)
                 return
 
             thread = self._history.read(thread_id)
@@ -490,7 +621,13 @@ class CodexSession:
                 if generation != self._selection_generation:
                     return
                 self._active_thread_id = thread_id
-                self._active_turn_id = self._active_turn_id or self._find_active_turn_id(thread)
+                # Notifications received during the read are newer than its snapshot.
+                if turn_generation == self._turn_generation:
+                    self._active_turn_id = self._find_active_turn_id(thread)
+                else:
+                    status = "working" if self._active_turn_id else "idle"
+                self._turn_refresh_required = False
+                summaries = [{**item, "status": status} if item["id"] == thread_id else item for item in summaries]
                 self._threads = summaries
                 self._live_items = [item for item in self._live_items if item["id"] not in completed_ids]
                 transcript = self._merge_items(transcript, self._live_items)
@@ -510,7 +647,29 @@ class CodexSession:
                     "messages": messages or ["Connected to Codex App Server."],
                 }
         except Exception as exc:
+            if force:
+                raise
             self._add_message(f"Refresh failed: {exc}")
+
+    def _publish_snapshot(self, snapshot: dict[str, Any], generation: int) -> None:
+        with self._lock:
+            if generation == self._selection_generation:
+                self._last_state = snapshot
+
+    def _refresh_turn_if_needed(self) -> None:
+        with self._lock:
+            if not self._turn_refresh_required or not self._active_thread_id:
+                return
+            thread_id = self._active_thread_id
+            generation = self._selection_generation
+            turn_generation = self._turn_generation
+        thread = self._history.read(thread_id)
+        with self._lock:
+            if generation != self._selection_generation:
+                raise RuntimeError("The selected chat changed. Try again.")
+            if turn_generation == self._turn_generation:
+                self._active_turn_id = self._find_active_turn_id(thread)
+            self._turn_refresh_required = False
 
     def _thread_summaries(self, threads: list[dict[str, Any]], loaded_ids: list[str]) -> list[dict[str, Any]]:
         summaries = [self._thread_summary(thread, loaded_ids) for thread in threads if thread.get("id")]
@@ -534,6 +693,7 @@ class CodexSession:
             "active": thread_id == self._active_thread_id,
             "loaded": thread_id in loaded_ids,
             "updatedAt": thread.get("updatedAt") or 0,
+            "cwd": thread.get("cwd") if isinstance(thread.get("cwd"), str) else "",
         }
 
     def _thread_title(self, thread: dict[str, Any]) -> str:
@@ -634,23 +794,43 @@ class CodexSession:
             self._refresh_snapshot()
         if not self._active_thread_id:
             raise RuntimeError("No active Codex thread.")
-        if self._read_only_selection:
-            self._rpc("thread/resume", {"threadId": self._active_thread_id, "excludeTurns": True}, timeout=8)
-            self._read_only_selection = False
+        self._refresh_turn_if_needed()
+        with self._lock:
+            thread_id, turn_id = self._active_thread_id, self._active_turn_id
+            turn_generation = self._turn_generation
+            read_only = self._read_only_selection
+        if read_only:
+            self._rpc("thread/resume", {"threadId": thread_id, "excludeTurns": True}, timeout=8)
+            with self._lock:
+                if thread_id != self._active_thread_id:
+                    raise RuntimeError("The selected chat changed. Try again.")
+                self._read_only_selection = False
+                turn_id = self._active_turn_id
+                turn_generation = self._turn_generation
         input_items = [{"type": "text", "text": text}]
-        if self._active_turn_id:
-            self._rpc("turn/steer", {"threadId": self._active_thread_id, "expectedTurnId": self._active_turn_id, "input": input_items}, timeout=8)
+        if turn_id:
+            self._rpc("turn/steer", {"threadId": thread_id, "expectedTurnId": turn_id, "input": input_items}, timeout=8)
         else:
-            result = self._rpc("turn/start", {"threadId": self._active_thread_id, "input": input_items}, timeout=8)
+            result = self._rpc("turn/start", {"threadId": thread_id, "input": input_items}, timeout=8)
             turn = (result or {}).get("turn") or {}
-            self._active_turn_id = turn.get("id") or (result or {}).get("turnId")
-        self._add_event("user", "You", text, "sent")
+            with self._lock:
+                if thread_id == self._active_thread_id and turn_generation == self._turn_generation:
+                    self._active_turn_id = turn.get("id") or (result or {}).get("turnId")
+                    self._turn_generation += 1
+        # History and item notifications carry the authoritative user item ID.
+        # A synthetic local item would remain beside that item after refresh.
 
     def _interrupt(self) -> None:
-        if self._active_thread_id and self._active_turn_id:
-            self._rpc("turn/interrupt", {"threadId": self._active_thread_id, "turnId": self._active_turn_id}, timeout=5)
-            self._active_turn_id = None
-            self._add_event("event", "Pause", "Pause requested from Steam Deck.", "pending")
+        self._refresh_turn_if_needed()
+        with self._lock:
+            thread_id, turn_id = self._active_thread_id, self._active_turn_id
+        if thread_id and turn_id:
+            self._rpc("turn/interrupt", {"threadId": thread_id, "turnId": turn_id}, timeout=5)
+            with self._lock:
+                if thread_id == self._active_thread_id and turn_id == self._active_turn_id:
+                    self._active_turn_id = None
+                    self._turn_generation += 1
+                    self._add_event("event", "Pause", "Pause requested from Steam Deck.", "pending")
         else:
             self._add_event("event", "Pause", "No active turn to pause.", "")
 
@@ -658,6 +838,8 @@ class CodexSession:
         raw = thread.get("status")
         status_type = raw.get("type") if isinstance(raw, dict) else raw
         if status_type == "active":
+            if isinstance(raw, dict) and any(flag in {"waitingOnApproval", "waitingOnUserInput"} for flag in raw.get("activeFlags", [])):
+                return "approval"
             return "working"
         if status_type == "idle":
             return "idle"
@@ -775,4 +957,10 @@ class CodexSession:
             self._messages = self._messages[-8:]
 
     def _send_json(self, payload: dict[str, Any]) -> None:
-        self._transport.send_json(payload)
+        # A mutation may perform reads before dispatch; reject a context changed
+        # during those reads rather than sending into the newly selected chat.
+        expected = getattr(self._action_context, "session_id", None)
+        with self._lock:
+            if expected is not None and (expected != self._session_id or not self._connected):
+                raise RuntimeError("Connection or chat changed before dispatch. Nothing was retried.")
+            self._transport.send_json(payload)

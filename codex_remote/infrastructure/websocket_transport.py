@@ -11,6 +11,7 @@ from typing import Any
 from urllib.parse import urlparse
 
 from .tls import client_tls_context
+from codex_remote.domain.models import AuthorizationRequired
 
 
 SocketLike = socket.socket | ssl.SSLSocket
@@ -93,7 +94,7 @@ class WebSocketTransport:
         if " 101 " not in head.split("\r\n", 1)[0]:
             status_line = head.split("\r\n", 1)[0]
             if " 401 " in status_line or " 403 " in status_line:
-                raise RuntimeError(f"{status_line}. Check ChatGPT Relay authorization.")
+                raise AuthorizationRequired("Check ChatGPT Relay authorization.")
             raise RuntimeError(status_line)
         accept = base64.b64encode(hashlib.sha1((key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").encode("ascii")).digest()).decode("ascii")
         if accept.lower() not in head.lower():

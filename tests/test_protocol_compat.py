@@ -8,6 +8,7 @@ class RecordingSession(CodexSession):
     def __init__(self):
         super().__init__()
         self.sent = []
+        self._connected = True
         self._active_thread_id = "selected"
 
     def _send_json(self, message):
@@ -21,6 +22,44 @@ class RecordingSession(CodexSession):
 
 
 class ProtocolCompatibilityTest(unittest.TestCase):
+    def test_waiting_flags_are_attention_not_working(self):
+        session = RecordingSession()
+        for flag in ("waitingOnApproval", "waitingOnUserInput"):
+            self.assertEqual(session._status_from_thread({"status": {"type": "active", "activeFlags": [flag]}}), "approval")
+        self.assertEqual(session._status_from_thread({"status": {"type": "active", "activeFlags": []}}), "working")
+
+    def test_background_request_updates_chat_status_without_switching(self):
+        session = RecordingSession()
+        session._last_state.update(status="idle", threadId="selected", threads=[{"id": "other", "title": "Other", "status": "idle"}])
+        session._handle_message({"id": "q2", "method": "item/tool/requestUserInput", "params": {"threadId": "other", "questions": []}})
+        state = session.state()
+        self.assertEqual(state["threads"][0]["status"], "approval")
+        self.assertEqual(session._active_thread_id, "selected")
+        self.assertNotIn("pendingInput", state)
+
+    def test_selected_question_is_an_attention_state(self):
+        session = RecordingSession()
+        session._last_state.update(status="working", threadId="selected")
+        session._handle_message({"id": "q3", "method": "item/tool/requestUserInput", "params": {"threadId": "selected", "questions": []}})
+        self.assertEqual(session.state()["status"], "approval")
+
+    def test_background_completion_removes_only_matching_blocking_requests(self):
+        session = RecordingSession()
+        session._last_state.update(status="idle", threadId="selected", threads=[{"id": "other", "title": "Other", "status": "idle"}])
+        for request_id, blocking, turn_id in (("blocking", True, "t"), ("nonblocking", False, "t"), ("different", True, "later")):
+            session._handle_message({"id": request_id, "method": "item/tool/requestUserInput", "params": {"threadId": "other", "turnId": turn_id, "isBlocking": blocking, "questions": []}})
+        session._handle_notification("turn/completed", {"threadId": "other", "turn": {"id": "t"}})
+        self.assertNotIn("blocking", session._requests)
+        self.assertIn("nonblocking", session._requests)
+        self.assertIn("different", session._requests)
+        self.assertEqual(session._active_thread_id, "selected")
+
+    def test_turn_start_is_working_before_next_poll(self):
+        session = RecordingSession()
+        session._last_state.update(status="idle", threadId="selected")
+        session._handle_notification("turn/started", {"threadId": "selected", "turn": {"id": "new"}})
+        self.assertEqual(session.state()["status"], "working")
+
     def test_current_stream_events_render_and_ignore_other_threads(self):
         for method in ("item/agentMessage/delta", "item/reasoning/summaryTextDelta", "item/reasoning/textDelta"):
             with self.subTest(method=method):

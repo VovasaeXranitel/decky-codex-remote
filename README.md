@@ -4,11 +4,22 @@ Control Codex from your Steam Deck, without leaving the game.
 
 [![Latest release](https://img.shields.io/github/v/release/VovasaeXranitel/decky-codex-remote?style=flat-square&color=2f81f7)](https://github.com/VovasaeXranitel/decky-codex-remote/releases/latest) [![Total downloads](https://img.shields.io/github/downloads/VovasaeXranitel/decky-codex-remote/total?style=flat-square&label=downloads&color=238636)](https://github.com/VovasaeXranitel/decky-codex-remote/releases) [![Build](https://img.shields.io/github/actions/workflow/status/VovasaeXranitel/decky-codex-remote/build.yml?branch=main&style=flat-square&label=build)](https://github.com/VovasaeXranitel/decky-codex-remote/actions/workflows/build.yml) [![MIT license](https://img.shields.io/github/license/VovasaeXranitel/decky-codex-remote?style=flat-square&color=8b949e)](https://github.com/VovasaeXranitel/decky-codex-remote/blob/main/LICENSE)
 
-**[Download plugin](https://github.com/VovasaeXranitel/decky-codex-remote/releases/latest/download/CodexRemote.zip)** | [Published releases](https://github.com/VovasaeXranitel/decky-codex-remote/releases) | [Setup](#connect-your-pc) | [Troubleshooting](#troubleshooting) | [Changelog](https://github.com/VovasaeXranitel/decky-codex-remote/blob/main/CHANGELOG.md) | [Report an issue](https://github.com/VovasaeXranitel/decky-codex-remote/issues)
+**[Choose a release](#releases)** | [Published releases](https://github.com/VovasaeXranitel/decky-codex-remote/releases) | [Setup](#connect-your-pc) | [Troubleshooting](#troubleshooting) | [Changelog](https://github.com/VovasaeXranitel/decky-codex-remote/blob/main/CHANGELOG.md) | [Report an issue](https://github.com/VovasaeXranitel/decky-codex-remote/issues)
 
 A Decky Loader plugin for following Codex conversations, replying, and handling approvals from the Quick Access panel. Connect to your PC through ChatGPT Relay with your own ChatGPT account.
 
-> **Relay alpha (0.2.2).** ChatGPT Relay is the only connection method. The relay controller uses an undocumented, version-sensitive protocol.
+> **Relay alpha (0.3.0).** ChatGPT Relay is the only connection method. The relay controller uses an undocumented, version-sensitive protocol.
+
+## Releases
+
+| Line | Download | Connection and upgrade |
+| --- | --- | --- |
+| **Previous LAN release: 0.2.1** | [0.2.1 ZIP](https://github.com/VovasaeXranitel/decky-codex-remote/releases/download/v0.2.1/CodexRemote.zip) | Direct App Server/LAN. Does not provide Relay. Historical release, not a recommendation to ignore its [audit findings](docs/security-audit-2026-12-15.md). |
+| **Relay alpha: 0.3.0** | [0.3.0 ZIP](https://github.com/VovasaeXranitel/decky-codex-remote/releases/download/v0.3.0/CodexRemote.zip) | Relay only. A 0.2.1 LAN connection will stop working after upgrade until ChatGPT sign-in, Deck authorization and PC pairing are completed. |
+
+**Before upgrading from 0.2.1:** this is a connection-method migration, not a drop-in LAN update. Back up the existing installation and separate settings directory first. The alpha removes saved LAN addresses, capability tokens and proxy settings during migration; keep that backup if you may need to return to LAN.
+
+The badge above describes GitHub's latest tag, **not a stable-channel guarantee**. A DeckyHub listing and GitHub Latest can refer to different versions. Check the version actually installed on the Deck; a listing alone does not establish which ZIP a device received. Native Relay acceptance, clean-install/upgrade tests and a maintainer decision are required before promoting Relay to the stable line. See [release gates](docs/release-policy.md).
 
 ## Screenshots
 
@@ -26,13 +37,15 @@ Captured from the **0.2.1 frontend**, using a 320 px panel, sample conversations
 | **Chats** | Switch conversations by title or preview and load earlier messages with paginated history. |
 | **Settings** | Manage connection and account settings, diagnostics, and activity on separate pages. |
 
+Use the compact panel in-game or open the full-screen workspace to browse chats and read longer replies. The UI follows the Steam language (Russian or English). The quiet **Working / Needs you / Done** shortcut opens the target chat only when selected.
+
 **Controller navigation:** D-pad or stick scrolls the focused transcript; L1/R1 moves by pages. At the top and bottom, directional navigation returns to the surrounding controls. New messages stay in view until you scroll away.
 
 ## Install
 
 You need **Steam Deck with Decky Loader** and **a PC running the Codex desktop app with Remote Control enabled**.
 
-1. Download [CodexRemote.zip](https://github.com/VovasaeXranitel/decky-codex-remote/releases/latest/download/CodexRemote.zip) from the latest release and extract it. Development artifacts are available from successful [main builds](https://github.com/VovasaeXranitel/decky-codex-remote/actions/workflows/build.yml).
+1. Choose the [connection line](#releases) explicitly and extract its versioned ZIP. The setup below describes **Relay alpha 0.3.0**. Development artifacts from [main builds](https://github.com/VovasaeXranitel/decky-codex-remote/actions/workflows/build.yml) are not stable releases.
 2. Copy the `CodexRemote` folder to `/home/deck/homebrew/plugins/CodexRemote` on the Deck.
 3. Restart Decky Loader, then open **Codex Remote** in the Quick Access menu.
 

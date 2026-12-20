@@ -17,6 +17,25 @@ def token(claims):
 
 
 class RelayIdentityTest(unittest.TestCase):
+    def test_draft_scope_is_stable_opaque_and_separated_by_account_and_controller(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            auth = RelayAuth(Path(temporary) / "relay")
+            auth._saved = {"tokens": {"account_id": "account-a"}, "controller": {
+                "client_id": "controller-a", "account_user_id": "user-a"}}
+            initial = auth.status()["draftScope"]
+            self.assertEqual(len(initial), 64)
+            self.assertEqual(auth.status()["draftScope"], initial)
+            auth._saved["tokens"]["account_id"] = "account-b"
+            self.assertNotEqual(auth.status()["draftScope"], initial)
+            auth._saved["tokens"]["account_id"] = "account-a"
+            auth._saved["controller"]["client_id"] = "controller-b"
+            self.assertNotEqual(auth.status()["draftScope"], initial)
+            auth._flow, auth._login_kind = Mock(), "account"
+            self.assertEqual(auth.status()["draftScope"], "")
+            auth._flow = None
+            auth._saved.pop("controller")
+            self.assertEqual(auth.status()["draftScope"], "")
+
     def test_browser_callback_checks_origin_port_state_and_single_use(self):
         flow = StepUpLogin(scope="openid profile email offline_access")
         try:
