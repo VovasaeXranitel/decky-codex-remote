@@ -4,11 +4,11 @@ Control Codex from your Steam Deck, without leaving the game.
 
 [![Latest release](https://img.shields.io/github/v/release/VovasaeXranitel/decky-codex-remote?style=flat-square&color=2f81f7)](https://github.com/VovasaeXranitel/decky-codex-remote/releases/latest) [![Total downloads](https://img.shields.io/github/downloads/VovasaeXranitel/decky-codex-remote/total?style=flat-square&label=downloads&color=238636)](https://github.com/VovasaeXranitel/decky-codex-remote/releases) [![Build](https://img.shields.io/github/actions/workflow/status/VovasaeXranitel/decky-codex-remote/build.yml?branch=main&style=flat-square&label=build)](https://github.com/VovasaeXranitel/decky-codex-remote/actions/workflows/build.yml) [![MIT license](https://img.shields.io/github/license/VovasaeXranitel/decky-codex-remote?style=flat-square&color=8b949e)](https://github.com/VovasaeXranitel/decky-codex-remote/blob/main/LICENSE)
 
-**[Choose a release](#releases)** | [Published releases](https://github.com/VovasaeXranitel/decky-codex-remote/releases) | [Setup](#connect-your-pc) | [Troubleshooting](#troubleshooting) | [Changelog](https://github.com/VovasaeXranitel/decky-codex-remote/blob/main/CHANGELOG.md) | [Report an issue](https://github.com/VovasaeXranitel/decky-codex-remote/issues)
+**[Download preview](#releases)** | [Published releases](https://github.com/VovasaeXranitel/decky-codex-remote/releases) | [Setup](#connect-your-pc) | [Troubleshooting](#troubleshooting) | [Changelog](https://github.com/VovasaeXranitel/decky-codex-remote/blob/main/CHANGELOG.md) | [Report an issue](https://github.com/VovasaeXranitel/decky-codex-remote/issues)
 
 Codex runs on your PC. Use this Decky Loader plugin to follow live replies, answer questions, and approve or deny commands from Steam Deck.
 
-> **[0.3.0 Relay preview](https://github.com/VovasaeXranitel/decky-codex-remote/releases/tag/v0.3.0)** requires your own ChatGPT account. The Relay protocol is experimental and may change. [Read the upgrade notes](#releases) before switching from LAN.
+> **[0.3.0 Relay preview](https://github.com/VovasaeXranitel/decky-codex-remote/releases/tag/v0.3.0)** requires your own ChatGPT account. The Relay protocol is experimental and may change. ChatGPT Relay is the only supported connection method.
 
 ## Screenshots
 
@@ -31,20 +31,17 @@ Same conversation, two views. Captured on a **Steam Deck in Game Mode** with Rus
 
 ## Releases
 
-| Line | Download | Connection and upgrade |
-| --- | --- | --- |
-| **Relay alpha: 0.3.0** | [0.3.0 ZIP](https://github.com/VovasaeXranitel/decky-codex-remote/releases/download/v0.3.0/CodexRemote.zip) | Relay only. A 0.2.1 LAN connection will stop working after upgrade until ChatGPT sign-in, Deck authorization and PC pairing are completed. |
-| **Previous LAN release: 0.2.1** | [0.2.1 ZIP](https://github.com/VovasaeXranitel/decky-codex-remote/releases/download/v0.2.1/CodexRemote.zip) | Direct App Server/LAN. Does not provide Relay. Historical release, not a recommendation to ignore its [audit findings](docs/security-audit-2026-12-15.md). |
+**[Download CodexRemote.zip · 0.3.0 Relay preview](https://github.com/VovasaeXranitel/decky-codex-remote/releases/download/v0.3.0/CodexRemote.zip)**
 
-**Before upgrading from 0.2.1:** this is a connection-method migration, not a drop-in LAN update. Back up the existing installation and separate settings directory first. The alpha removes saved LAN addresses, capability tokens and proxy settings during migration; keep that backup if you may need to return to LAN.
+The GitHub Latest badge may lag behind this preview. Check the installed version on your Deck. See [release criteria](docs/release-policy.md).
 
-The badge above describes GitHub's latest tag, **not a stable-channel guarantee**. A DeckyHub listing and GitHub Latest can refer to different versions. Check the version actually installed on the Deck; a listing alone does not establish which ZIP a device received. Native Relay acceptance, clean-install/upgrade tests and a maintainer decision are required before promoting Relay to the stable line. See [release gates](docs/release-policy.md).
+**Upgrading from 0.2.1 or earlier?** Direct connections are discontinued. Back up the plugin and its separate settings directory privately before updating. Obsolete connection settings are removed on first launch. [Sign in, authorize the Deck and pair your PC](#connect-your-pc) to resume.
 
 ## Install
 
 You need **Steam Deck with Decky Loader** and **a PC running the Codex desktop app with Remote Control enabled**.
 
-1. Choose the [connection line](#releases) explicitly and extract its versioned ZIP. The setup below describes **Relay alpha 0.3.0**. Development artifacts from [main builds](https://github.com/VovasaeXranitel/decky-codex-remote/actions/workflows/build.yml) are not stable releases.
+1. Extract the [Relay preview ZIP](#releases). Development artifacts from [main builds](https://github.com/VovasaeXranitel/decky-codex-remote/actions/workflows/build.yml) are not stable releases.
 2. Copy the `CodexRemote` folder to `/home/deck/homebrew/plugins/CodexRemote` on the Deck.
 3. Restart Decky Loader, then open **Codex Remote** in the Quick Access menu.
 
@@ -55,7 +52,7 @@ sudo systemctl restart plugin_loader.service
 <details>
 <summary>Copy from a development machine over SSH</summary>
 
-With SSH enabled on the Deck, replace `steamdeck` with its hostname or LAN IP:
+With SSH enabled on the Deck, replace `steamdeck` with its hostname or IP address:
 
 ```bash
 scp -r build/CodexRemote deck@steamdeck:/home/deck/homebrew/plugins/
@@ -89,7 +86,7 @@ To test a standalone CLI host instead of the desktop app, use `codex remote-cont
 
 The source-only [relay test harnesses](experiments/README.md) exercise isolated Relay hosts and controllers. They are excluded from the installable ZIP. Relay runtime modules are included; the integration remains unofficial and can break when the service changes.
 
-Upgrading preserves your paired PC selection and the separate Relay credentials. Saved LAN addresses, capability tokens and proxy settings are removed automatically. Older installations without Relay authorization need to complete the steps above.
+Updating an existing Relay installation preserves the selected PC and the separate Relay credentials.
 
 For the architecture, migration details and validation coverage, see [Relay migration](docs/relay-migration.md).
 
