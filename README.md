@@ -6,40 +6,39 @@ Control Codex from your Steam Deck, without leaving the game.
 
 **[Choose a release](#releases)** | [Published releases](https://github.com/VovasaeXranitel/decky-codex-remote/releases) | [Setup](#connect-your-pc) | [Troubleshooting](#troubleshooting) | [Changelog](https://github.com/VovasaeXranitel/decky-codex-remote/blob/main/CHANGELOG.md) | [Report an issue](https://github.com/VovasaeXranitel/decky-codex-remote/issues)
 
-A Decky Loader plugin for following Codex conversations, replying, and handling approvals from the Quick Access panel. Connect to your PC through ChatGPT Relay with your own ChatGPT account.
+Codex runs on your PC. Use this Decky Loader plugin to follow live replies, answer questions, and approve or deny commands from Steam Deck.
 
-> **Relay alpha (0.3.0).** ChatGPT Relay is the only connection method. The relay controller uses an undocumented, version-sensitive protocol.
+> **[0.3.0 Relay preview](https://github.com/VovasaeXranitel/decky-codex-remote/releases/tag/v0.3.0)** requires your own ChatGPT account. The Relay protocol is experimental and may change. [Read the upgrade notes](#releases) before switching from LAN.
+
+## Screenshots
+
+| Quick Access | Full screen |
+| :---: | :---: |
+| [<img src="docs/screenshots/compact-0.3.0.png" width="238" alt="Compact chat with a streamed reply and quick replies button in the Steam Deck sidebar">](docs/screenshots/compact-0.3.0.png) | [<img src="docs/screenshots/fullscreen-0.3.0.png" width="565" alt="Full-screen conversation with chat search, a new chat button and controller prompts">](docs/screenshots/fullscreen-0.3.0.png) |
+
+Same conversation, two views. Captured on a **Steam Deck in Game Mode** with Russian selected in Steam. Select an image to enlarge it. [Capture details](docs/screenshots/README.md)
+
+## What's new in 0.3.0
+
+- **Switch views without losing your chat.** Check progress in Quick Access, then select the expand icon beside the chat title to read longer replies with the chat list alongside.
+- **Find your work.** Search conversations, pin frequent chats, spot unread updates, or start a new chat in a recent project folder.
+- **Reply without typing from scratch.** The lightning button inserts a quick reply into your draft. Edit it before sending. Drafts are kept separately for each chat and account.
+- **Inspect what ran.** Expand grouped commands to read terminal output or open a file change to review the diff.
+- **Check status quietly.** Select **Working**, **Needs you**, or **Done** to jump to the relevant chat. Status changes don't interrupt your game with sounds or pop-ups.
+- **Read in English or Russian.** The interface follows Steam's language. Conversation text, commands and terminal output stay in their original language.
+
+**Controller navigation:** D-pad or stick scrolls the focused transcript; L1/R1 moves by pages. At the top and bottom, directional navigation returns to the surrounding controls. New messages stay in view until you scroll away.
 
 ## Releases
 
 | Line | Download | Connection and upgrade |
 | --- | --- | --- |
-| **Previous LAN release: 0.2.1** | [0.2.1 ZIP](https://github.com/VovasaeXranitel/decky-codex-remote/releases/download/v0.2.1/CodexRemote.zip) | Direct App Server/LAN. Does not provide Relay. Historical release, not a recommendation to ignore its [audit findings](docs/security-audit-2026-12-15.md). |
 | **Relay alpha: 0.3.0** | [0.3.0 ZIP](https://github.com/VovasaeXranitel/decky-codex-remote/releases/download/v0.3.0/CodexRemote.zip) | Relay only. A 0.2.1 LAN connection will stop working after upgrade until ChatGPT sign-in, Deck authorization and PC pairing are completed. |
+| **Previous LAN release: 0.2.1** | [0.2.1 ZIP](https://github.com/VovasaeXranitel/decky-codex-remote/releases/download/v0.2.1/CodexRemote.zip) | Direct App Server/LAN. Does not provide Relay. Historical release, not a recommendation to ignore its [audit findings](docs/security-audit-2026-12-15.md). |
 
 **Before upgrading from 0.2.1:** this is a connection-method migration, not a drop-in LAN update. Back up the existing installation and separate settings directory first. The alpha removes saved LAN addresses, capability tokens and proxy settings during migration; keep that backup if you may need to return to LAN.
 
 The badge above describes GitHub's latest tag, **not a stable-channel guarantee**. A DeckyHub listing and GitHub Latest can refer to different versions. Check the version actually installed on the Deck; a listing alone does not establish which ZIP a device received. Native Relay acceptance, clean-install/upgrade tests and a maintainer decision are required before promoting Relay to the stable line. See [release gates](docs/release-policy.md).
-
-## Screenshots
-
-| Conversation and tools | Chat picker | Command approval |
-| :---: | :---: | :---: |
-| <img src="https://raw.githubusercontent.com/VovasaeXranitel/decky-codex-remote/main/docs/screenshots/chat-0.2.1.png" width="240" alt="Codex Remote 0.2.1 conversation preview with messages, command output, and file changes"> | <img src="https://raw.githubusercontent.com/VovasaeXranitel/decky-codex-remote/main/docs/screenshots/chats-0.2.1.png" width="240" alt="Codex Remote 0.2.1 chat picker preview with named conversations"> | <img src="https://raw.githubusercontent.com/VovasaeXranitel/decky-codex-remote/main/docs/screenshots/approval-0.2.1.png" width="240" alt="Codex Remote 0.2.1 command approval preview with Approve and Deny actions"> |
-
-Captured from the **0.2.1 frontend**, using a 320 px panel, sample conversations, and simulated Decky UI bindings in a browser. These are **not Steam Deck device captures**; SteamOS fonts, shell, and focus styling may differ. [Capture details](https://github.com/VovasaeXranitel/decky-codex-remote/blob/main/docs/screenshots/README.md).
-
-## In The Panel
-
-| View | What you can do |
-| --- | --- |
-| **Chat** | Follow streamed replies, reasoning, commands, tool activity, and file changes. Reply, interrupt a turn, and handle approvals or questions. |
-| **Chats** | Switch conversations by title or preview and load earlier messages with paginated history. |
-| **Settings** | Manage connection and account settings, diagnostics, and activity on separate pages. |
-
-Use the compact panel in-game or open the full-screen workspace to browse chats and read longer replies. The UI follows the Steam language (Russian or English). The quiet **Working / Needs you / Done** shortcut opens the target chat only when selected.
-
-**Controller navigation:** D-pad or stick scrolls the focused transcript; L1/R1 moves by pages. At the top and bottom, directional navigation returns to the surrounding controls. New messages stay in view until you scroll away.
 
 ## Install
 

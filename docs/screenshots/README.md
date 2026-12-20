@@ -1,5 +1,14 @@
 # Screenshot Provenance
 
+## 0.3.0 · Steam Deck Game Mode
+
+Both images show the same test conversation in the installed [0.3.0 Relay preview](https://github.com/VovasaeXranitel/decky-codex-remote/releases/tag/v0.3.0). Steam was set to Russian.
+
+- `compact-0.3.0.png`: the Quick Access panel, captured without the surrounding game.
+- `fullscreen-0.3.0.png`: the full-screen workspace, with the system profile bar excluded and chat search filtered to the test conversation.
+
+## 0.2.1 · Browser previews
+
 These images illustrate the released **Codex Remote 0.2.1** frontend. They are browser captures, not photographs, mockup drawings, or SteamOS device captures.
 
 | Property | Capture setup |
