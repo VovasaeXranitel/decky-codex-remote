@@ -15,10 +15,18 @@ class ThreadHistory:
     def cursor(self, thread_id: str) -> str | None:
         return self._cursors.get(thread_id)
 
+    def item(self, thread_id: str, item_id: str) -> dict[str, Any]:
+        for turn in reversed(self._turns.get(thread_id, [])):
+            for item in turn.get("items") or []:
+                if item.get("id") == item_id:
+                    return item
+        raise ValueError("Item no longer available.")
+
     def read(self, thread_id: str) -> dict[str, Any]:
         data = self._rpc("thread/read", {"threadId": thread_id, "includeTurns": self._legacy}, timeout=5)
         thread = data.get("thread") or {}
         if self._legacy:
+            self._turns[thread_id] = thread.get("turns") or []
             return thread
         try:
             self._page(thread_id)

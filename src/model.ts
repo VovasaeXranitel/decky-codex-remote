@@ -1,5 +1,10 @@
 export type CodexState = {
   sessionId: string;
+  workspaces?: string[];
+  connection?: {
+    phase: "ready" | "connecting" | "reconnecting" | "offline";
+    reason?: "auth" | "host" | "network" | "unknown";
+  };
   status: "disconnected" | "idle" | "working" | "approval";
   thread: string;
   threadId: string;
@@ -60,6 +65,7 @@ export type Settings = { relayEnvironmentId: string; autoRefresh: boolean };
 export type ConnectionCheck = { ok: boolean; message: string };
 
 export type RelayInfo = ConnectionCheck & {
+  draftScope?: string;
   hasAccount: boolean;
   authorized: boolean;
   waitingForBrowser: boolean;

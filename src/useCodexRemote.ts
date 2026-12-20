@@ -1,5 +1,5 @@
-import { toaster } from "@decky/api";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useChatDraft } from "./useChatDraft";
 
 import {
   connectServer,
@@ -22,28 +22,31 @@ import {
   type RelayInfo, type RelayComputer,
 } from "./model";
 
-const showResult = (message: string) => toaster.toast({ title: "Codex Remote", body: message });
-
 export const useCodexRemote = () => {
   const [state, setState] = useState(defaultState);
   const [settings, setLocalSettings] = useState<Settings>(defaultSettings);
-  const [reply, setReply] = useState("");
   const [chatQuery, setChatQuery] = useState("");
   const [connectionMessage, setConnectionMessage] = useState("");
   const [actionMessage, setActionMessage] = useState("");
   const [diagnostics, setDiagnostics] = useState<DiagnosticResult | null>(null);
   const [historyLoading, setHistoryLoading] = useState(false);
+  const [actionPending, setActionPending] = useState(false);
+  const actionInFlight = useRef(false);
   const [relay, setRelay] = useState<RelayInfo | null>(null);
   const [computers, setComputers] = useState<RelayComputer[]>([]);
+  const draft = useChatDraft(relay?.authorized ? relay.draftScope ?? "" : "", settings.relayEnvironmentId, state.threadId);
+  const { reply, setReply } = draft;
 
   const viewGeneration = useRef(0);
+  const selectionPending = useRef<number | null>(null);
   const selectedComputer = useRef("");
   const resetView = useCallback(() => {
     viewGeneration.current += 1;
+    selectionPending.current = null;
     setState(defaultState);
-    setReply("");
     setActionMessage("");
     setDiagnostics(null);
+    setHistoryLoading(false);
   }, []);
   const applySettings = useCallback((next: Settings) => {
     if (selectedComputer.current !== next.relayEnvironmentId) {
@@ -59,7 +62,8 @@ export const useCodexRemote = () => {
   const visibleThreads = state.threads
     .filter((thread) => !normalizedChatQuery || thread.title.toLowerCase().includes(normalizedChatQuery));
   const transcript = state.transcript?.length
-    ? state.transcript
+    ? state.transcript.filter(item => !(item.kind === "event" && ["Turn started", "Turn completed"].includes(item.title))
+      && !(item.kind === "reasoning" && !item.body.trim()))
     : state.messages.map((message, index) => ({
         id: `message-${index}`,
         kind: "event" as TranscriptKind,
@@ -69,11 +73,13 @@ export const useCodexRemote = () => {
       }));
 
   const refreshState = useCallback(async () => {
+    if (selectionPending.current !== null) return;
+    const generation = viewGeneration.current;
     try {
-      const generation = viewGeneration.current;
       const next = await getState();
       if (generation === viewGeneration.current) setState(next);
     } catch (error) {
+      if (generation !== viewGeneration.current) return;
       console.warn("[Codex Remote] Failed to refresh state", error);
       setActionMessage("Unable to refresh Codex state.");
     }
@@ -109,9 +115,12 @@ export const useCodexRemote = () => {
 
   useEffect(() => {
     let active = true;
-    const refresh = () => getRelay().then((info) => { if (active) setRelay(info); }).catch(() => {
-      if (active) setConnectionMessage("Unable to read relay account state.");
-    });
+    const refresh = () => {
+      const generation = viewGeneration.current;
+      return getRelay().then((info) => { if (active && generation === viewGeneration.current) setRelay(info); }).catch(() => {
+        if (active && generation === viewGeneration.current) setConnectionMessage("Unable to read relay account state.");
+      });
+    };
     refresh();
     const timer = window.setInterval(refresh, 2500);
     return () => { active = false; window.clearInterval(timer); };
@@ -142,7 +151,6 @@ export const useCodexRemote = () => {
       setDiagnostics(result);
       const message = result.ok ? "Diagnostics passed." : "Diagnostics need attention.";
       setConnectionMessage(message);
-      showResult(message);
     } catch (error) {
       console.warn("[Codex Remote] Diagnostics failed", error);
       setConnectionMessage("Diagnostics failed.");
@@ -174,7 +182,6 @@ export const useCodexRemote = () => {
       await setSettings(settings);
       const result = await connectServer();
       setConnectionMessage(result.message);
-      showResult(result.message);
       await refreshState();
     } catch (error) {
       console.warn("[Codex Remote] Connect failed", error);
@@ -186,7 +193,6 @@ export const useCodexRemote = () => {
     try {
       const result = await disconnectServer();
       setConnectionMessage(result.message);
-      showResult(result.message);
       await refreshState();
     } catch (error) {
       console.warn("[Codex Remote] Disconnect failed", error);
@@ -195,52 +201,75 @@ export const useCodexRemote = () => {
   };
 
   const runAction = async (action: string, payload?: string) => {
+    if (selectionPending.current !== null || actionInFlight.current || state.status === "disconnected") return;
+    actionInFlight.current = true;
+    setActionPending(true);
+    const generation = viewGeneration.current;
+    const submittedDraft = draft.submission;
     try {
-      const generation = viewGeneration.current;
       const next = await sendAction(action, payload, state.sessionId);
+      if (action === "reply") draft.clearSubmitted(submittedDraft.key, submittedDraft.revision);
       if (generation !== viewGeneration.current) return;
       setState(next);
       setActionMessage("");
-      if (action === "reply") setReply("");
     } catch (error) {
+      if (generation !== viewGeneration.current) return;
       console.warn("[Codex Remote] Action failed", error);
-      setActionMessage("Action failed. Check the connection.");
+      setActionMessage("Action not confirmed. Check the chat before sending again.");
+    } finally {
+      actionInFlight.current = false;
+      setActionPending(false);
     }
   };
 
   const runSelectThread = async (threadId: string) => {
+    const generation = ++viewGeneration.current;
+    selectionPending.current = generation;
+    setState((previous) => ({ ...defaultState, threads: previous.threads }));
+    setActionMessage("");
+    setHistoryLoading(false);
     try {
-      const generation = viewGeneration.current;
       const next = await selectThread(threadId);
-      if (generation !== viewGeneration.current) return;
+      if (generation !== viewGeneration.current) return false;
+      if (next.threadId !== threadId) {
+        setActionMessage("Chat could not be opened. Check the connection.");
+        return false;
+      }
       setState(next);
-      setActionMessage("");
+      return true;
     } catch (error) {
+      if (generation !== viewGeneration.current) return false;
       console.warn("[Codex Remote] Select chat failed", error);
       setActionMessage("Chat switch failed.");
+      return false;
+    } finally {
+      if (selectionPending.current === generation) selectionPending.current = null;
     }
   };
 
   const runLoadHistory = async () => {
     if (!state.historyCursor || historyLoading) return;
+    const generation = viewGeneration.current;
     setHistoryLoading(true);
     try {
-      const generation = viewGeneration.current;
       const next = await loadHistory(state.threadId, state.historyCursor);
       if (generation !== viewGeneration.current) return;
       setState(next);
       setActionMessage("");
     } catch (error) {
+      if (generation !== viewGeneration.current) return;
       console.warn("[Codex Remote] History load failed", error);
       setActionMessage("Unable to load earlier messages.");
     } finally {
-      setHistoryLoading(false);
+      if (generation === viewGeneration.current) setHistoryLoading(false);
     }
   };
 
   return {
-    actionMessage, chatQuery, connectionMessage, diagnostics, hasComputer, isAuthorized,
-    reply, settings, state, transcript, visibleThreads, persistSettings, refreshState, runAction,
+    actionMessage, actionPending, chatQuery, connectionMessage, diagnostics, hasComputer, isAuthorized,
+    reply, draftReady: draft.draftReady, draftWarning: draft.draftWarning,
+    chatScope: isAuthorized ? relay?.draftScope ?? "" : "",
+    settings, state, transcript, visibleThreads, persistSettings, refreshState, runAction,
     runConnect, runDiagnostics, runDisconnect, runSelectThread, runLoadHistory,
     historyLoading, setChatQuery, setReply,
     relay, computers, refreshComputers, runRelayPair,

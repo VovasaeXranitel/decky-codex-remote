@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.3.0 - Relay preview
+
+- Add a full-screen workspace, compact Quick Access chat, Russian localization
+  and improved typography. Group completed commands and inspect output and diffs.
+- Start chats in recent folders, pin chats and resume at unread activity.
+- Keep account-scoped drafts, insert editable quick replies and prevent replay
+  after connection loss. Package text files with LF line endings.
+
+- Prepare separate, version-pinned LAN legacy and Relay alpha documentation,
+  migration warnings and native-device promotion gates; no channel changes.
+- Clear stale turn identity on reconnect and synchronize it with authoritative
+  snapshots without overwriting newer turn notifications.
+- Fence chat selection against late state, action and history responses; reset
+  transcript follow/scroll state only when the selected chat changes.
+- Make transcript boundary exits explicit for top and bottom response controls.
+- Add a quiet task shortcut for working, waiting and idle chats, including
+  background approvals/questions; remove startup and connection toasts.
+
 ## 0.2.2 - 2026-12-15
 
 - Shut down the isolated compatibility-test server through stdin EOF before forced process-tree cleanup.

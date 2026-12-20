@@ -11,6 +11,7 @@ from typing import Any
 import uuid
 
 from .websocket_transport import WebSocketTransport
+from codex_remote.domain.models import HostStreamLost
 
 RELAY_URL = "wss://chatgpt.com/backend-api/codex/remote/control/client"
 SCOPES = ["remote_control_controller_websocket"]
@@ -158,7 +159,7 @@ class RelayTransport:
                 raise RuntimeError("Relay stream lost messages; reconnect required")
         if kind == "pong":
             if envelope.get("status") != "active":
-                raise RuntimeError("Relay host stream is no longer active")
+                raise HostStreamLost("Relay host stream is no longer active")
             self._server_sequence = seq
             return None
         if kind == "server_message_chunk":

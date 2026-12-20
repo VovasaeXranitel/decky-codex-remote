@@ -4,6 +4,14 @@ from typing import Any
 from .defaults import DEFAULT_SETTINGS
 
 
+class AuthorizationRequired(RuntimeError):
+    pass
+
+
+class HostStreamLost(RuntimeError):
+    pass
+
+
 def normalize_settings(settings: Mapping[str, Any] | None) -> dict[str, Any]:
     raw = {**DEFAULT_SETTINGS, **dict(settings or {})}
     return {

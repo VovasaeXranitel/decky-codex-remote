@@ -130,11 +130,17 @@ class Plugin:
         if not session_id or session_id != client.session_id:
             raise ValueError("Connection changed. Refresh the chat before sending an action.")
         client.configure(Plugin._read_settings(self))
-        return client.send_action(action, payload)
+        return client.send_action(action, payload, session_id=session_id)
+
+    async def start_chat(self, session_id: str, cwd: str, text: str) -> str:
+        return Plugin._client.start_chat(session_id, cwd, text)
 
     async def select_thread(self, thread_id: str) -> dict[str, Any]:
         Plugin._client.configure(Plugin._read_settings(self))
         return Plugin._client.select_thread(thread_id)
+
+    async def item_detail(self, session_id: str, thread_id: str, item_id: str) -> str:
+        return Plugin._client.item_detail(session_id, thread_id, item_id)
 
     async def load_history(self, thread_id: str, cursor: str) -> dict[str, Any]:
         Plugin._client.configure(Plugin._read_settings(self))

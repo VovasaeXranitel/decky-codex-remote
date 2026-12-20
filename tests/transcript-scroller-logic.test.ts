@@ -14,5 +14,22 @@ test("transcript explicitly hands top-boundary focus to the chat selector", asyn
   const quickAccessSource = await readFile(new URL("../src/QuickAccess.tsx", import.meta.url), "utf8");
 
   assert.match(componentSource, /TranscriptScroller: FC<\{[\s\S]{0,120}onExitTop/);
-  assert.match(quickAccessSource, /<TranscriptScroller[\s\S]{0,180}onExitTop/);
+  assert.match(quickAccessSource, /<TranscriptScroller\b[^<]*onExitTop=\{\(\) => chatHeaderRef\.current\?\.focus\(\)\}/);
+});
+
+test("transcript exposes a bottom exit and resets its scroll state per chat", async () => {
+  const componentSource = await readFile(new URL("../src/components.tsx", import.meta.url), "utf8");
+  const quickAccessSource = await readFile(new URL("../src/QuickAccess.tsx", import.meta.url), "utf8");
+  assert.match(componentSource, /onExitBottom\?: \(\) => void/);
+  assert.match(quickAccessSource, /<TranscriptScroller[\s\S]{0,300}key=\{state.threadId\}[\s\S]{0,300}onExitBottom=\{focusResponse\}/);
+  assert.match(componentSource, /role="log"[\s\S]{0,50}aria-live="off"/);
+});
+
+test("history uses a stable message anchor and disables competing browser anchoring", async () => {
+  const componentSource = await readFile(new URL("../src/components.tsx", import.meta.url), "utf8");
+  const styles = await readFile(new URL("../src/styles.ts", import.meta.url), "utf8");
+  assert.match(componentSource, /data-item-id=\{item.id\}/);
+  assert.match(componentSource, /item.dataset.itemId === anchor.id/);
+  assert.match(componentSource, /anchor.offset/);
+  assert.match(styles, /overflow-anchor: none/);
 });

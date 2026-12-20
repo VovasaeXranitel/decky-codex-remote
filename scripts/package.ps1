@@ -40,17 +40,7 @@ if (Test-Path $zipPath) {
   Remove-Item -LiteralPath $zipPath -Force
 }
 
-@"
-import pathlib
-import zipfile
-
-package_root = pathlib.Path(r"$packageRoot")
-zip_path = pathlib.Path(r"$zipPath")
-with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as archive:
-    for path in package_root.rglob("*"):
-        if path.is_file():
-            archive.write(path, path.relative_to(package_root.parent).as_posix())
-"@ | python -
+python (Join-Path $PSScriptRoot "package_archive.py") create --package-root $packageRoot --output $zipPath
 if ($LASTEXITCODE -ne 0) {
   throw "ZIP packaging failed."
 }

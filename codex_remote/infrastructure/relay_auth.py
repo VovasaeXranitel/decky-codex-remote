@@ -1,6 +1,7 @@
 """Experimental controller account, enrollment and pairing lifecycle."""
 
 from datetime import datetime
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -11,6 +12,7 @@ from urllib import error, parse, request
 
 from .relay_identity import CLIENT_ID, ISSUER, SCOPES, RelayApi, RelayHttpError, StepUpLogin, enrollment_proof, http_opener, jwt_claims, validate_step_up
 from .relay_key import OpenSslDeviceKey
+from codex_remote.domain.models import AuthorizationRequired
 
 
 class RelayAuth:
@@ -46,7 +48,13 @@ class RelayAuth:
 
     def status(self) -> dict:
         with self._lock:
+            controller = self._saved.get("controller") or {}
+            tokens = self._saved.get("tokens") or {}
+            identity = [tokens.get("account_id"), controller.get("account_user_id"), controller.get("client_id")]
+            authorized = bool(controller) and not (self._flow and self._login_kind == "account")
+            draft_scope = hashlib.sha256(json.dumps(identity).encode("utf-8")).hexdigest() if authorized and all(identity) else ""
             return {"ok": True, "hasAccount": bool(self._saved.get("tokens")), "authorized": bool(self._saved.get("controller")) and not (self._flow and self._login_kind == "account"),
+                    "draftScope": draft_scope,
                     "waitingForBrowser": self._flow is not None, "authorizationUrl": self._url,
                     "message": self._message, "keyStorage": "file_0600"}
 
@@ -56,18 +64,20 @@ class RelayAuth:
         tokens = self._saved.get("tokens") or {}
         access = tokens.get("access_token") or ""
         if not access:
-            raise RuntimeError("Sign in to ChatGPT on this Deck first")
+            raise AuthorizationRequired("Sign in to ChatGPT on this Deck first")
         if jwt_claims(access).get("exp", 0) <= time.time() + 60:
             refresh = tokens.get("refresh_token")
             if not refresh:
-                raise RuntimeError("ChatGPT login expired; sign in again")
+                raise AuthorizationRequired("ChatGPT login expired; sign in again")
             req = request.Request(ISSUER + "/oauth/token", data=parse.urlencode({"grant_type": "refresh_token", "client_id": CLIENT_ID,
                                   "refresh_token": refresh}).encode("ascii"), headers={"Content-Type": "application/x-www-form-urlencoded"})
             try:
                 with http_opener().open(req, timeout=20) as response:
                     updated = json.load(response)
             except error.HTTPError as exc:
-                raise RuntimeError(f"ChatGPT login refresh failed (HTTP {exc.code}); sign in again") from None
+                if exc.code in {400, 401, 403}:
+                    raise AuthorizationRequired(f"ChatGPT login refresh failed (HTTP {exc.code}); sign in again") from None
+                raise RuntimeError(f"ChatGPT login refresh failed (HTTP {exc.code}); try again later") from None
             tokens = {**tokens, **updated}
             # Validate the refreshed account before storing its rotating refresh token.
             RelayApi({"tokens": tokens})
@@ -190,10 +200,10 @@ class RelayAuth:
             api = self._api()
             record = self._saved.get("controller")
             if not record:
-                raise RuntimeError("Authorize this Deck for Remote Control first")
+                raise AuthorizationRequired("Authorize this Deck for Remote Control first")
             key = self._device_key()
             if key.key_id != record["key_id"] or key.public_key != record["public_key"]:
-                raise RuntimeError("Relay device key changed; authorize this Deck again")
+                raise AuthorizationRequired("Relay device key changed; authorize this Deck again")
             if self._cached:
                 expires = datetime.fromisoformat(self._cached["expires_at"].replace("Z", "+00:00")).timestamp()
                 if expires > time.time() + 60:
@@ -205,7 +215,7 @@ class RelayAuth:
                     self._saved.pop("controller", None)
                     self._cached = None
                     self._save()
-                    raise RuntimeError("Relay authorization is no longer valid; authorize this Deck again") from None
+                    raise AuthorizationRequired("Relay authorization is no longer valid; authorize this Deck again") from None
                 raise
             if any(started.get(field) != record[field] for field in ("client_id", "account_user_id")):
                 raise ValueError("Relay refresh belongs to a different controller")

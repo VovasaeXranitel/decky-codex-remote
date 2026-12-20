@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 import { TextField } from "@decky/ui";
 import { type FC, useState } from "react";
 
@@ -15,7 +16,7 @@ export const RequestInput: FC<{
   const setAnswer = (id: string, value: string) => setValues((previous) => ({ ...previous, [id]: value }));
 
   return (
-    <section className="codexQuestions" aria-label="Codex questions">
+    <section className="codexQuestions" aria-label={t("Codex questions")}>
       {request.questions.map((question) => (
         <div className="codexQuestion" key={question.id}>
           <div className="codexApprovalTitle">{question.question}</div>
@@ -31,7 +32,7 @@ export const RequestInput: FC<{
           ))}
           {(!question.options?.length || question.isOther) && (
             <TextField
-              label={question.options?.length ? "Other answer" : question.header || "Answer"}
+              label={question.options?.length ? t("Other answer") : question.header || t("Answer")}
               bIsPassword={question.isSecret}
               value={question.options?.some((option) => option.label === inputAnswer(values, question.id)) ? "" : inputAnswer(values, question.id) || ""}
               onChange={(event) => setAnswer(question.id, event.target.value)}
@@ -45,7 +46,7 @@ export const RequestInput: FC<{
         try { await onSubmit(JSON.stringify({ requestId: request.id, answers })); }
         finally { setSending(false); }
       }}>
-        {sending ? "Sending..." : "Submit answers"}
+        {sending ? t("Sending...") : t("Submit answers")}
       </CodexButton>
     </section>
   );
