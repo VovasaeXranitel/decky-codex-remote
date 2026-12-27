@@ -5,7 +5,7 @@ import json
 import unittest
 from unittest.mock import Mock, patch
 
-from codex_remote.infrastructure.relay_transport import RelayTransport, SCOPES, socket_proof
+from py_modules.codex_remote.infrastructure.relay_transport import RelayTransport, SCOPES, socket_proof
 
 
 class RelayTransportTest(unittest.TestCase):

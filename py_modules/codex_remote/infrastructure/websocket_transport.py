@@ -11,7 +11,7 @@ from typing import Any
 from urllib.parse import urlparse
 
 from .tls import client_tls_context
-from codex_remote.domain.models import AuthorizationRequired
+from py_modules.codex_remote.domain.models import AuthorizationRequired
 
 
 SocketLike = socket.socket | ssl.SSLSocket

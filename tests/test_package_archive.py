@@ -39,7 +39,7 @@ class PackageArchiveTest(unittest.TestCase):
 
     def test_normalizes_every_packaged_text_type_without_changing_unicode(self):
         text = "# \u041f\u0440\u0438\u0432\u0435\u0442\r\nline\r\n".encode("utf-8")
-        names = ["main.py", "codex_remote/session.py", "plugin.json", "package.json",
+        names = ["main.py", "py_modules/codex_remote/session.py", "plugin.json", "package.json",
                  "README.md", "LICENSE", "dist/index.js"]
         for name in names:
             self.write(name, text)

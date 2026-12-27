@@ -12,7 +12,7 @@ from urllib import error, parse, request
 
 from .relay_identity import CLIENT_ID, ISSUER, SCOPES, RelayApi, RelayHttpError, StepUpLogin, enrollment_proof, http_opener, jwt_claims, validate_step_up
 from .relay_key import OpenSslDeviceKey
-from codex_remote.domain.models import AuthorizationRequired
+from py_modules.codex_remote.domain.models import AuthorizationRequired
 
 
 class RelayAuth:
@@ -24,10 +24,13 @@ class RelayAuth:
         self._lock = threading.RLock()
         self._flow: StepUpLogin | None = None
         self._login_kind: str | None = None
+        self._login_failed = False
         self._worker: threading.Thread | None = None
         self._message = "Sign in to ChatGPT, authorize this Deck, then pair your PC."
         self._url = ""
         self._cached: dict | None = None
+        self._retry_after = 0.0
+        self._refresh_attempted = False
         self._saved = json.loads(self._path.read_text(encoding="utf-8")) if self._path.exists() else {}
         if self._saved.get("controller"):
             self._message = "Deck authorized. Select a paired PC, or enter a new PC pairing code."
@@ -51,21 +54,23 @@ class RelayAuth:
             controller = self._saved.get("controller") or {}
             tokens = self._saved.get("tokens") or {}
             identity = [tokens.get("account_id"), controller.get("account_user_id"), controller.get("client_id")]
-            authorized = bool(controller) and not (self._flow and self._login_kind == "account")
+            authorized = bool(controller) and not self._retry_after and not (self._flow and self._login_kind == "account")
             draft_scope = hashlib.sha256(json.dumps(identity).encode("utf-8")).hexdigest() if authorized and all(identity) else ""
-            return {"ok": True, "hasAccount": bool(self._saved.get("tokens")), "authorized": bool(self._saved.get("controller")) and not (self._flow and self._login_kind == "account"),
+            return {"ok": True, "hasAccount": bool(tokens), "authorized": authorized,
                     "draftScope": draft_scope,
+                    "loginKind": self._login_kind, "loginFailed": self._login_failed,
+                    "retryingAccess": bool(self._retry_after),
                     "waitingForBrowser": self._flow is not None, "authorizationUrl": self._url,
                     "message": self._message, "keyStorage": "file_0600"}
 
-    def _api(self) -> RelayApi:
+    def _api(self, *, force_refresh: bool = False) -> RelayApi:
         if self._flow is not None and self._login_kind == "account":
             raise RuntimeError("Finish or cancel account login before using Relay")
         tokens = self._saved.get("tokens") or {}
         access = tokens.get("access_token") or ""
         if not access:
             raise AuthorizationRequired("Sign in to ChatGPT on this Deck first")
-        if jwt_claims(access).get("exp", 0) <= time.time() + 60:
+        if force_refresh or jwt_claims(access).get("exp", 0) <= time.time() + 60:
             refresh = tokens.get("refresh_token")
             if not refresh:
                 raise AuthorizationRequired("ChatGPT login expired; sign in again")
@@ -78,9 +83,12 @@ class RelayAuth:
                 if exc.code in {400, 401, 403}:
                     raise AuthorizationRequired(f"ChatGPT login refresh failed (HTTP {exc.code}); sign in again") from None
                 raise RuntimeError(f"ChatGPT login refresh failed (HTTP {exc.code}); try again later") from None
-            tokens = {**tokens, **updated}
+            tokens = {**tokens, **updated, "account_id": tokens["account_id"]}
             # Validate the refreshed account before storing its rotating refresh token.
-            RelayApi({"tokens": tokens})
+            refreshed = RelayApi({"tokens": tokens})
+            controller = self._saved.get("controller")
+            if controller and controller["account_user_id"] not in refreshed.user_ids:
+                raise AuthorizationRequired("ChatGPT identity changed; sign in again")
             self._saved["tokens"] = tokens
             self._save()
         return RelayApi(self._saved)
@@ -102,6 +110,7 @@ class RelayAuth:
             flow = StepUpLogin(api.account_id if api else None,
                                scope="codex.remote_control.enroll" if api else "openid profile email offline_access")
             self._flow = flow
+            self._login_failed = False
             self._login_kind = kind
             self._url = flow.url
             self._message = "Complete the login in your browser. You can paste the localhost callback URL here if it cannot open."
@@ -143,13 +152,16 @@ class RelayAuth:
                     if previous != account or controller.get("account_user_id") not in api.user_ids:
                         self._saved.pop("controller", None)
                         self._cached = None
+                    self._clear_denial()
                     self._save()
-                    self._message = "Signed in. Authorize this Deck to use Remote Control."
+                    self._message = ("Deck authorized. Select a paired PC, or enter a new PC pairing code."
+                                     if self._saved.get("controller") else "Signed in. Authorize this Deck to use Remote Control.")
                 else:
                     self._enroll(result["access_token"])
                     self._message = "Deck authorized. Enter the pairing code shown on your PC."
         except Exception as exc:
             with self._lock:
+                self._login_failed = not flow.failed
                 self._message = f"Relay login failed: {exc}"
         finally:
             with self._lock:
@@ -178,6 +190,7 @@ class RelayAuth:
             record = {"client_id": client, "account_user_id": user, "key_id": key.key_id, "public_key": key.public_key}
             self._validate_enrollment(result, record)
             self._saved["controller"] = record
+            self._clear_denial()
             self._save()
             self._cached = result
         except Exception:
@@ -195,37 +208,60 @@ class RelayAuth:
         if expires <= time.time() or not result.get("remote_control_token"):
             raise ValueError("Relay controller token is expired or missing")
 
+    def _clear_denial(self) -> None:
+        self._retry_after = 0.0
+        self._refresh_attempted = False
+
     def connection(self) -> tuple[dict, dict, object]:
         with self._lock:
-            api = self._api()
+            if time.monotonic() < self._retry_after:
+                raise AuthorizationRequired(self._message)
             record = self._saved.get("controller")
             if not record:
                 raise AuthorizationRequired("Authorize this Deck for Remote Control first")
-            key = self._device_key()
-            if key.key_id != record["key_id"] or key.public_key != record["public_key"]:
-                raise AuthorizationRequired("Relay device key changed; authorize this Deck again")
-            if self._cached:
-                expires = datetime.fromisoformat(self._cached["expires_at"].replace("Z", "+00:00")).timestamp()
-                if expires > time.time() + 60:
-                    return api.headers(), dict(self._cached), key
             try:
-                started = api.call("/codex/remote/control/client/refresh/start", {"client_id": record["client_id"]})
-            except RelayHttpError as exc:
-                if exc.status in {401, 403, 404}:
-                    self._saved.pop("controller", None)
-                    self._cached = None
-                    self._save()
-                    raise AuthorizationRequired("Relay authorization is no longer valid; authorize this Deck again") from None
-                raise
-            if any(started.get(field) != record[field] for field in ("client_id", "account_user_id")):
-                raise ValueError("Relay refresh belongs to a different controller")
-            result = api.call("/codex/remote/control/client/refresh/finish", {
-                "client_id": record["client_id"], "device_key_proof": enrollment_proof(started["device_key_challenge"], key,
-                    record["account_user_id"], record["client_id"], refresh=True),
-            })
-            self._validate_enrollment(result, record)
-            self._cached = result
-            return api.headers(), dict(result), key
+                api = self._api()
+                try:
+                    return self._refresh_controller(api, record)
+                except RelayHttpError as exc:
+                    if exc.status != 401 or self._refresh_attempted:
+                        raise
+                    # Restart the challenge, never replay a signed proof or a user action.
+                    self._refresh_attempted = True
+                    return self._refresh_controller(self._api(force_refresh=True), record)
+            except (RelayHttpError, AuthorizationRequired) as exc:
+                if isinstance(exc, RelayHttpError) and exc.status not in {401, 403, 404}:
+                    raise
+                self._cached = None
+                self._retry_after = time.monotonic() + 60
+                self._message = ("Check your ChatGPT sign-in. Retrying in a minute."
+                                 if isinstance(exc, AuthorizationRequired) or exc.status == 401
+                                 else "Relay denied access. Retrying in a minute. If this persists, authorize this Deck again.")
+                raise AuthorizationRequired(self._message) from None
+
+    def _refresh_controller(self, api: RelayApi, record: dict) -> tuple[dict, dict, object]:
+        if record["account_user_id"] not in api.user_ids:
+            raise AuthorizationRequired("ChatGPT identity changed; sign in again")
+        key = self._device_key()
+        if key.key_id != record["key_id"] or key.public_key != record["public_key"]:
+            raise AuthorizationRequired("Relay device key changed; authorize this Deck again")
+        if self._cached:
+            expires = datetime.fromisoformat(self._cached["expires_at"].replace("Z", "+00:00")).timestamp()
+            if expires > time.time() + 60:
+                return api.headers(), dict(self._cached), key
+        started = api.call("/codex/remote/control/client/refresh/start", {"client_id": record["client_id"]})
+        if any(started.get(field) != record[field] for field in ("client_id", "account_user_id")):
+            raise ValueError("Relay refresh belongs to a different controller")
+        result = api.call("/codex/remote/control/client/refresh/finish", {
+            "client_id": record["client_id"], "device_key_proof": enrollment_proof(started["device_key_challenge"], key,
+                record["account_user_id"], record["client_id"], refresh=True),
+        })
+        self._validate_enrollment(result, record)
+        self._cached = result
+        if self._retry_after:
+            self._message = "Deck authorized. Select a paired PC, or enter a new PC pairing code."
+        self._clear_denial()
+        return api.headers(), dict(result), key
 
     def environments(self) -> list[dict]:
         with self._lock:
@@ -259,6 +295,7 @@ class RelayAuth:
                         raise
             self._saved.pop("controller", None)
             self._cached = None
+            self._clear_denial()
             self._save()
             self._message = "This Deck's relay authorization was revoked."
             return self.status()

@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.3.1 - 2026-12-27
+
+- Guide users through ChatGPT sign-in, remote access confirmation and PC
+  selection directly in the panel without opening settings.
+- Retain controller registration on Relay refresh denial, retry with backoff
+  and require server authorization before restoring access.
+- Require an explicit pending request ID for approvals and denials.
+- Reconnect on background transport failures and clean up interrupted RPCs.
+- Package the Python backend under Decky's py_modules directory and include
+  third-party notices. Verify backend imports outside the development checkout.
+- Promote the compact and full-screen Relay interface from the 0.3.0 preview.
+
 ## 0.3.0 - Relay preview
 
 - Add a full-screen workspace, compact Quick Access chat, Russian localization

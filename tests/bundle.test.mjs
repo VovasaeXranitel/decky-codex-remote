@@ -46,12 +46,14 @@ for (const version of [3, 1]) {
     assert.equal(plugin.name, "Codex Remote");
     assert.deepEqual(connects, version === 3 ? [3] : [3, 1]);
     assert.equal(messages.length, 0, "plugin startup must remain quiet");
-    assert.match(renderToStaticMarkup(plugin.content), /Codex/);
+    const panel = renderToStaticMarkup(plugin.content);
+    assert.match(panel, /class="codexSetup"/);
+    assert.doesNotMatch(panel, /class="codexComposer"/);
     const settings = routes.get("/codex-remote/settings");
     assert.ok(settings);
     const html = renderToStaticMarkup(React.createElement(settings));
     assert.match(html, /ChatGPT Relay/);
-    assert.match(html, version === 3 ? /Войти в ChatGPT/ : /Sign in to ChatGPT/);
+    assert.match(html, version === 3 ? /Загрузка…/ : /Loading\.\.\./);
     assert.doesNotMatch(html, /Scan LAN|Remote URL|Use VPN proxy/);
     plugin.onDismount();
     assert.equal(routes.size, 0);

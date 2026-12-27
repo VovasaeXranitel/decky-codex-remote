@@ -27,8 +27,7 @@ New-Item -ItemType Directory -Path (Join-Path $packageRoot "dist") -Force | Out-
 Copy-Item -LiteralPath (Join-Path $root "plugin.json") -Destination $packageRoot
 Copy-Item -LiteralPath (Join-Path $root "package.json") -Destination $packageRoot
 Copy-Item -LiteralPath (Join-Path $root "main.py") -Destination $packageRoot
-Copy-Item -LiteralPath (Join-Path $root "codex_app_client.py") -Destination $packageRoot
-Copy-Item -LiteralPath (Join-Path $root "codex_remote") -Destination (Join-Path $packageRoot "codex_remote") -Recurse
+Copy-Item -LiteralPath (Join-Path $root "py_modules") -Destination (Join-Path $packageRoot "py_modules") -Recurse
 Copy-Item -LiteralPath (Join-Path $root "README.md") -Destination $packageRoot
 Copy-Item -LiteralPath (Join-Path $root "LICENSE") -Destination $packageRoot
 Copy-Item -LiteralPath (Join-Path $root "dist/index.js") -Destination (Join-Path $packageRoot "dist/index.js")

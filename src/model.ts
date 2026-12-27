@@ -65,6 +65,10 @@ export type Settings = { relayEnvironmentId: string; autoRefresh: boolean };
 export type ConnectionCheck = { ok: boolean; message: string };
 
 export type RelayInfo = ConnectionCheck & {
+  selectedPC?: string;
+  loginKind?: "account" | "controller" | null;
+  loginFailed?: boolean;
+  retryingAccess?: boolean;
   draftScope?: string;
   hasAccount: boolean;
   authorized: boolean;

@@ -7,8 +7,8 @@ import sys
 import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from codex_remote.application.codex_session import CodexSession
-from codex_remote.infrastructure.relay_auth import RelayAuth
+from py_modules.codex_remote.application.codex_session import CodexSession
+from py_modules.codex_remote.infrastructure.relay_auth import RelayAuth
 
 
 def main():

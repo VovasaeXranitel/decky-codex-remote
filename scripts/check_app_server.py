@@ -67,7 +67,8 @@ def main() -> None:
         # isolated stdio without adding a direct connection mode to the plugin.
         client = StdioRpc(executable, home)
         try:
-            client.request("initialize", {"clientInfo": {"name": "codex-remote-compat", "version": "0.2.2"}, "capabilities": {"experimentalApi": True}})
+            version_info = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))["version"]
+            client.request("initialize", {"clientInfo": {"name": "codex-remote-compat", "version": version_info}, "capabilities": {"experimentalApi": True}})
             client.send({"method": "initialized", "params": {}})
             account = client.request("account/read", {"refreshToken": False})
             assert account.get("account") is None, "Smoke test must not use a real account"

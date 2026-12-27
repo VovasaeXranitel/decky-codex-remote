@@ -1,7 +1,7 @@
 import unittest
 
-from codex_remote.application.app_server_protocol import RpcError
-from codex_remote.application.thread_history import ThreadHistory
+from py_modules.codex_remote.application.app_server_protocol import RpcError
+from py_modules.codex_remote.application.thread_history import ThreadHistory
 
 
 def turn(turn_id, text):

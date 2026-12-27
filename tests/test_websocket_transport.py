@@ -3,7 +3,7 @@ import socket
 import unittest
 from unittest.mock import Mock, patch
 
-from codex_remote.infrastructure.websocket_transport import WebSocketTransport
+from py_modules.codex_remote.infrastructure.websocket_transport import WebSocketTransport
 
 
 class FakeSocket:

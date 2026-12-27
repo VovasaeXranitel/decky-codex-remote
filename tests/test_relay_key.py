@@ -8,7 +8,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from codex_remote.infrastructure.relay_key import OpenSslDeviceKey, canonical_payload, openssl_environment
+from py_modules.codex_remote.infrastructure.relay_key import OpenSslDeviceKey, canonical_payload, openssl_environment
 
 
 class OpenSslEnvironmentTest(unittest.TestCase):

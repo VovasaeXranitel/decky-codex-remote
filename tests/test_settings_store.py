@@ -3,9 +3,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from codex_remote.domain.defaults import DEFAULT_SETTINGS
-from codex_remote.domain.models import normalize_settings
-from codex_remote.infrastructure.settings_store import SettingsStore
+from py_modules.codex_remote.domain.defaults import DEFAULT_SETTINGS
+from py_modules.codex_remote.domain.models import normalize_settings
+from py_modules.codex_remote.infrastructure.settings_store import SettingsStore
 
 
 class SettingsStoreTest(unittest.TestCase):

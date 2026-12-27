@@ -1,6 +1,6 @@
 # Experimental ChatGPT Relay tests
 
-The harnesses in this directory are excluded from the plugin ZIP. The reusable relay modules under `codex_remote/infrastructure/` are packaged.
+The harnesses in this directory are excluded from the plugin ZIP. The reusable relay modules under `py_modules/codex_remote/infrastructure/` are packaged.
 
 ## Test scope
 

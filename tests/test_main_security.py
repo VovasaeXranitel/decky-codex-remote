@@ -7,8 +7,8 @@ import types
 import unittest
 from unittest.mock import Mock, patch
 
-from codex_remote.application.codex_session import CodexSession
-from codex_remote.infrastructure.settings_store import SettingsStore
+from py_modules.codex_remote.application.codex_session import CodexSession
+from py_modules.codex_remote.infrastructure.settings_store import SettingsStore
 
 
 class PluginIdentityBoundaryTest(unittest.IsolatedAsyncioTestCase):
@@ -92,6 +92,29 @@ class PluginIdentityBoundaryTest(unittest.IsolatedAsyncioTestCase):
         self.assertIs(self.cls._client, self.old)
         self.assertTrue(self.old._connected)
         self.old._transport.close.assert_not_called()
+
+    async def test_choose_pc_validates_identity_and_starts_connection(self):
+        self.auth.status.return_value = {"draftScope": "current"}
+        self.auth.environments.return_value = [{"id": "pc-B", "online": True}]
+        with patch.object(CodexSession, "begin_connect", return_value=None) as start:
+            saved = await self.plugin.choose_pc("pc-B", "current")
+            start.assert_called_once()
+        self.assertEqual(saved, {"relayEnvironmentId": "pc-B", "autoRefresh": False})
+        self.assertEqual((await self.plugin.get_relay())["selectedPC"], "pc-B")
+        self.assertFalse(self.old._connected)
+
+    async def test_choose_pc_rejects_stale_list_or_offline_pc(self):
+        self.auth.status.return_value = {"draftScope": "current"}
+        self.auth.environments.return_value = [{"id": "pc-B", "online": False}]
+        for pc, scope in [("pc-B", ""), ("pc-B", "old"), ("pc-B", "current"), ("unknown", "current")]:
+            with self.assertRaises(ValueError):
+                await self.plugin.choose_pc(pc, scope)
+        self.auth.environments.return_value = [{"id": "pc-B", "online": True}]
+        self.auth.status.side_effect = [{"draftScope": "current"}, {"draftScope": "other"}]
+        with self.assertRaises(ValueError):
+            await self.plugin.choose_pc("pc-B", "current")
+        self.assertIs(self.cls._client, self.old)
+        self.assertEqual(self.store.read()["relayEnvironmentId"], "pc-A")
 
     async def test_revocation_removes_local_session_history(self):
         self.auth.revoke.return_value = {"ok": True}

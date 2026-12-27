@@ -5,6 +5,7 @@ import {
   FaChevronDown,
   FaChevronRight,
   FaCommentDots,
+  FaDesktop,
   FaBolt,
   FaPlus,
   FaArrowLeft,
@@ -18,6 +19,7 @@ import {
 
 import { CodexButton, StatusDot, TranscriptScroller } from "./components";
 import { RequestInput } from "./RequestInput";
+import { ConnectPanel } from "./ConnectPanel";
 import { startChat } from "./api";
 import { appendQuickReply } from "./draft-logic";
 import { markKey, readMark, unread } from "./chat-logic";
@@ -73,6 +75,7 @@ const NewChat: FC<{ paths: string[]; session: string; back: () => void; open: (i
 export const QuickAccess: FC<{ full?: boolean }> = ({ full = false }) => {
   const controller = useCodexRemote();
   const [view, setView] = useState<QamView>("chat");
+  const [choosingPC, setChoosingPC] = useState(false);
   const chatHeaderRef = useRef<HTMLDivElement | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const selectingRef = useRef(false);
@@ -222,6 +225,27 @@ export const QuickAccess: FC<{ full?: boolean }> = ({ full = false }) => {
     Navigation.CloseSideMenus();
   };
 
+  const setup = choosingPC || !controller.settingsReady || !controller.relay ||
+    controller.relay.waitingForBrowser || !hasComputer || !isAuthorized;
+  const connecting = !state.threadId && state.status === "disconnected";
+  if (setup || connecting) {
+    const panel = <div className="codexSetup">
+      {setup ? <ConnectPanel c={controller} onSelect={() => {
+        setChatQuery("");
+        setChoosingPC(false);
+        showChats();
+      }} /> : <div className="codexConnect">
+        <strong>{t("Connecting...")}</strong>
+        {state.connection?.reason && <span>{t(state.connection.reason === "host" ? "Check Codex on PC" :
+          state.connection.reason === "auth" ? "Check authorization" : "Check network")}</span>}
+        <CodexButton onClick={controller.runConnect}>{t("Reconnect")}</CodexButton>
+        <CodexButton variant="quiet" onClick={() => setChoosingPC(true)}>{t("Choose a PC")}</CodexButton>
+      </div>}
+      {choosingPC && hasComputer && isAuthorized && <CodexButton variant="quiet" onClick={() => setChoosingPC(false)}>{t("Back")}</CodexButton>}
+      <CodexButton className="codexIconButton" variant="quiet" title={t("Settings")} onClick={openSettings}><FaCog /></CodexButton>
+    </div>;
+    return full ? panel : <PanelSection><PanelSectionRow>{panel}</PanelSectionRow></PanelSection>;
+  }
   const navigation = (
     view === "new" ? <NewChat key={state.sessionId} session={state.sessionId} paths={state.workspaces ?? []} back={showChats}
       open={id => { showChats(); void selectChat(id); }} /> : (
@@ -229,6 +253,7 @@ export const QuickAccess: FC<{ full?: boolean }> = ({ full = false }) => {
               <Focusable className="codexChatsTop" flow-children="horizontal">
                 <CodexButton title={full ? t("Back") : t("Chat")} variant="quiet" onClick={() => full ? Navigation.NavigateBack() : showChat()}>{full ? <FaArrowLeft /> : <FaCommentDots />} {full ? t("Back") : t("Chat")}</CodexButton>
                 {!!state.workspaces?.length && <CodexButton title={t("New chat")} onClick={() => setView("new")}><FaPlus /> {t("New chat")}</CodexButton>}
+                <CodexButton title={t("Choose a PC")} className="codexIconButton" variant="quiet" onClick={() => setChoosingPC(true)}><FaDesktop /></CodexButton>
               </Focusable>
               <div className="codexChatSearch">
                 <TextField

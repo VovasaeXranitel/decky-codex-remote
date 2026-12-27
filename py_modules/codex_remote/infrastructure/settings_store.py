@@ -3,8 +3,8 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
-from codex_remote.domain.defaults import DEFAULT_SETTINGS
-from codex_remote.domain.models import normalize_settings
+from py_modules.codex_remote.domain.defaults import DEFAULT_SETTINGS
+from py_modules.codex_remote.domain.models import normalize_settings
 
 
 class SettingsStore:

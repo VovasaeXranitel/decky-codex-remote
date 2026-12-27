@@ -5,9 +5,9 @@ from typing import Any
 from unittest.mock import patch
 from unittest.mock import Mock
 
-from codex_remote.application.codex_session import CodexSession
-from codex_remote.application.app_server_protocol import RpcError
-from codex_remote.domain.models import AuthorizationRequired, HostStreamLost
+from py_modules.codex_remote.application.codex_session import CodexSession
+from py_modules.codex_remote.application.app_server_protocol import RpcError
+from py_modules.codex_remote.domain.models import AuthorizationRequired, HostStreamLost
 
 
 class StoredThreadSession(CodexSession):
@@ -306,6 +306,36 @@ class CodexSessionTest(unittest.TestCase):
         with patch.object(session._stop, "wait", return_value=False):
             session._run()
         self.assertEqual(session.attempts, 2)
+
+    def test_worker_refresh_propagates_transport_failure_for_reconnect(self):
+        session = CodexSession()
+        session._connected = True
+        session._thread = threading.current_thread()
+        for error in (TimeoutError(), ConnectionError(), HostStreamLost("offline")):
+            with patch.object(session, "_rpc", side_effect=error), self.assertRaises(type(error)):
+                session._refresh_snapshot(resume_unloaded=False)
+            self.assertTrue(session._refresh_finished.is_set())
+
+    def test_reader_failure_does_not_leave_pending_rpc(self):
+        session = CodexSession()
+        session._thread = threading.current_thread()
+        with patch.object(session, "_send_json"), patch.object(session, "_receive_once", side_effect=ConnectionError()):
+            with self.assertRaises(ConnectionError):
+                session._rpc("thread/list")
+        self.assertEqual(session._pending, {})
+
+    def test_worker_loses_connection_on_relay_close_but_not_rpc_rejection(self):
+        session = CodexSession()
+        session._thread = threading.current_thread()
+        session._connected = True
+        session._transport = Mock()
+        session._transport.receive_frame.side_effect = RuntimeError("Relay closed the connection")
+        with self.assertRaises(ConnectionError):
+            session._refresh_snapshot(resume_unloaded=False)
+        self.assertFalse(session._pending)
+        with patch.object(session, "_rpc", side_effect=RpcError({"code": -32602, "message": "Bad request"})):
+            session._refresh_snapshot(resume_unloaded=False)
+        self.assertTrue(session._connected)
 
     def test_connection_loss_preserves_reading_context_but_retires_authority(self) -> None:
         class Reconnecting(InitializingSession):
