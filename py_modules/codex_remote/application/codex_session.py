@@ -5,6 +5,7 @@ import time
 import uuid
 from typing import Any
 
+from py_modules.codex_remote import __version__
 from py_modules.codex_remote.domain.models import AuthorizationRequired, HostStreamLost, computer_selected, normalize_settings
 from py_modules.codex_remote.application.transcript_mapper import TranscriptMapper
 from py_modules.codex_remote.application.app_server_protocol import RpcError, approval_result
@@ -32,6 +33,7 @@ class CodexSession:
         self._pending: dict[int, dict[str, Any]] = {}
         self._pending_approval: dict[str, Any] | None = None
         self._requests: dict[str, dict[str, Any]] = {}
+        self._dismissed_forms: set[tuple[str, str]] = set()
         self._stream_items: dict[str, dict[str, Any]] = {}
         self._read_only_selection = False
         self._history = ThreadHistory(self._rpc)
@@ -140,6 +142,7 @@ class CodexSession:
         self._start_connection()
         with self._lock:
             state = {**self._last_state, "sessionId": self._session_id}
+            state.pop("asyncForm", None)
             worker_alive = self._thread is not None and self._thread.is_alive()
             phase = "ready" if self._connected else (
                 "reconnecting" if self._connection_enabled and worker_alive and state.get("threadId")
@@ -156,6 +159,9 @@ class CodexSession:
                     state.pop(field, None)
             state["messages"] = list(dict.fromkeys([*state.get("messages", []), *self._messages]))[-5:]
             waiting_threads = {r["params"].get("threadId") or self._active_thread_id for r in self._requests.values()}
+            form = self._async_form()
+            if form:
+                waiting_threads.add(self._active_thread_id)
             state["threads"] = [
                 {**thread, "status": "approval" if thread["id"] in waiting_threads else thread["status"]}
                 for thread in state.get("threads", [])
@@ -175,6 +181,9 @@ class CodexSession:
             if pending_input:
                 state["status"] = "approval"
                 state["pendingInput"] = {"id": str(pending_input["rpc_id"]), "questions": pending_input["params"].get("questions", [])}
+            elif form and not self._pending_approval:
+                state["pendingInput"] = form
+                state["status"] = "approval"
             return state
 
     def send_action(self, action: str, payload: str | None = None, session_id: str | None = None) -> dict[str, Any]:
@@ -191,6 +200,8 @@ class CodexSession:
                 self._answer_approval(False, payload)
             elif action == "answer" and payload:
                 self._answer_input(json.loads(payload))
+            elif action in {"answerForm", "dismissForm"} and payload:
+                self._respond_to_form(json.loads(payload), action == "dismissForm")
             elif action == "pause":
                 self._interrupt()
             elif action == "reply" and payload and payload.strip():
@@ -203,6 +214,12 @@ class CodexSession:
         return self.state()
 
     def start_chat(self, session_id: str, cwd: str, text: str) -> str:
+        parts = text.split(maxsplit=1)
+        plan = bool(parts and parts[0] == "/plan")
+        if plan:
+            if len(parts) != 2:
+                raise ValueError("Enter a task after /plan.")
+            text = parts[1]
         with self._lock:
             if (not self._connected or session_id != self._session_id or self._starting_chat
                     or not self._start_supported or not cwd or not text.strip()
@@ -221,7 +238,15 @@ class CodexSession:
             thread = result["thread"]
             if not thread.get("id") or thread.get("cwd") != cwd:
                 raise RuntimeError("Unexpected workspace. Message not sent.")
-            self._rpc("turn/start", {"threadId": thread["id"], "input": [{"type": "text", "text": text}]}, timeout=12)
+            turn = {"threadId": thread["id"], "input": [{"type": "text", "text": text}]}
+            if plan:
+                if not result.get("model"):
+                    raise RuntimeError("Cannot start Plan mode without the selected model.")
+                turn["collaborationMode"] = {"mode": "plan", "settings": {
+                    "model": result["model"], "reasoning_effort": result.get("reasoningEffort"),
+                    "developer_instructions": None,
+                }}
+            self._rpc("turn/start", turn, timeout=12)
             return thread["id"]
         finally:
             del self._action_context.session_id
@@ -299,7 +324,7 @@ class CodexSession:
                     "clientInfo": {
                         "name": "codex-remote-decky",
                         "title": "Codex Remote",
-                        "version": "0.3.1",
+                        "version": __version__,
                     },
                     "capabilities": {"experimentalApi": True, "requiredHumanApproval": True},
                 }, timeout=8)
@@ -611,6 +636,7 @@ class CodexSession:
             title = self._thread_title(thread)
             status = self._status_from_thread(thread)
             transcript = self._transcript_from_thread(thread)
+            form = self._latest_form(thread)
             completed_ids = {str(item.get("id")) for turn in thread.get("turns", []) if turn.get("status") != "inProgress" for item in turn.get("items", [])}
             messages = [item.get("body", "") for item in transcript if item.get("body")]
             if thread_id and not any(item["id"] == thread_id for item in summaries):
@@ -638,6 +664,7 @@ class CodexSession:
                 messages = (messages + self._messages)[-5:]
                 self._last_state = {
                     "status": status,
+                    "asyncForm": form,
                     "thread": str(title)[:60],
                     "threadId": thread_id,
                     "historyCursor": self._history.cursor(thread_id),
@@ -734,6 +761,69 @@ class CodexSession:
 
     def _current_request(self, kind: str) -> dict[str, Any] | None:
         return next((r for r in self._requests.values() if r["kind"] == kind and r["params"].get("threadId", self._active_thread_id) == self._active_thread_id), None)
+
+    @staticmethod
+    def _latest_form(thread: dict) -> dict | None:
+        # Async questions are persisted agent messages, not outstanding RPCs.
+        turns = thread.get("turns") or []
+        if not turns or turns[-1].get("status") not in {"inProgress", "completed"}:
+            return None
+        for item in reversed(turns[-1].get("items") or []):
+            if item.get("type") in {"userMessage", "plan"} or item.get("isSteer"):
+                return None
+            if item.get("type") != "agentMessage":
+                continue
+            raw = item.get("questions")
+            if item.get("delivery") != "async" or not item.get("id") or not isinstance(raw, list) or not raw:
+                return None
+            questions = []
+            for index, question in enumerate(raw):
+                if not isinstance(question, dict) or not isinstance(question.get("title"), str) or not question["title"].strip():
+                    return None
+                options = question.get("options") or []
+                if not isinstance(options, list) or not all(isinstance(s, str) and s.strip() for s in options):
+                    return None
+                labels = dict.fromkeys(s.strip() for s in options)
+                questions.append({"id": str(index), "header": "", "question": question["title"],
+                                  "options": [{"label": label} for label in labels]})
+            return {"id": item["id"], "questions": questions, "async": True}
+        return None
+
+    def _async_form(self) -> dict | None:
+        form = self._last_state.get("asyncForm")
+        thread = self._active_thread_id
+        if not form or not thread or thread != self._last_state.get("threadId") or (thread, form["id"]) in self._dismissed_forms:
+            return None
+        return form
+
+    def _respond_to_form(self, payload: dict, dismiss: bool) -> None:
+        with self._lock:
+            form = self._async_form()
+            if not form or payload.get("requestId") != form["id"] or self._current_request("input") or self._current_request("approval"):
+                raise ValueError("This question is no longer active.")
+            key = (self._active_thread_id, form["id"])
+            if dismiss:
+                self._dismissed_forms.add(key)
+                return
+            answers = payload.get("answers")
+            if not isinstance(answers, dict) or set(answers) != {q["id"] for q in form["questions"]}:
+                raise ValueError("Answer every question before submitting.")
+            lines = []
+            for q in form["questions"]:
+                entry = answers[q["id"]]
+                values = entry.get("answers") if isinstance(entry, dict) else None
+                if not isinstance(values, list) or len(values) != 1 or not isinstance(values[0], str) or not values[0].strip():
+                    raise ValueError("Invalid answer.")
+                if q["options"] and values[0] not in [o["label"] for o in q["options"]]:
+                    raise ValueError("Unknown option.")
+                lines.append(values[0])
+            self._dismissed_forms.add(key)
+        try:
+            self._send_reply(lines[0] if len(lines) == 1 else "\n".join(f"{i}. {v}" for i, v in enumerate(lines, 1)))
+        except Exception:
+            with self._lock:
+                self._dismissed_forms.discard(key)
+            raise
 
     def _answer_approval(self, approved: bool, request_id: str | None = None) -> None:
         with self._lock:

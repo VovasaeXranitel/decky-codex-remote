@@ -1,3 +1,4 @@
+import json
 import shutil
 import subprocess
 import sys
@@ -7,6 +8,12 @@ from pathlib import Path
 
 
 class DeckyLayoutTest(unittest.TestCase):
+    def test_backend_version_matches_decky_package(self):
+        from py_modules.codex_remote import __version__
+        root = Path(__file__).resolve().parents[1]
+        package = json.loads((root / "package.json").read_text(encoding="utf-8"))
+        self.assertEqual(__version__, package["version"])
+
     def test_backend_loads_with_only_decky_python_files(self):
         root = Path(__file__).resolve().parents[1]
         with tempfile.TemporaryDirectory() as work:

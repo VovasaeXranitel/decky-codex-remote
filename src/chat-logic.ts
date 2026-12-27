@@ -24,3 +24,14 @@ export function firstUnread(ids: string[], lastItem?: string) {
   const index = lastItem ? ids.lastIndexOf(lastItem) : -1;
   return index < 0 ? undefined : ids[index + 1];
 }
+
+export function projectLabel(path: string, paths: string[]) {
+  const parts = (s: string) => s.split(/[\\/]+/).filter(Boolean);
+  const own = parts(path);
+  const others = paths.filter(p => p !== path).map(parts);
+  for (let count = 1; count <= own.length; count++) {
+    const label = own.slice(-count).join("/");
+    if (!others.some(p => p.slice(-count).join("/") === label)) return label;
+  }
+  return path;
+}

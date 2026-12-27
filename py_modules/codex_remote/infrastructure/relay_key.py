@@ -1,4 +1,4 @@
-"""Experimental SteamOS key provider using the system OpenSSL executable.
+"""SteamOS key provider using the system OpenSSL executable.
 
 This is a file-backed compatibility provider, NOT a hardware/non-exportable key.
 The protocol's os_protected_nonextractable value is a compatibility label, as in
@@ -40,7 +40,7 @@ class OpenSslDeviceKey:
             raise RuntimeError("SteamOS relay keys need OpenSSL on Linux; use the Windows controller probe for PC tests")
         self._openssl = shutil.which("openssl")
         if not self._openssl:
-            raise RuntimeError("OpenSSL is required for the experimental SteamOS relay")
+            raise RuntimeError("ChatGPT Relay requires OpenSSL on SteamOS")
         directory.mkdir(mode=0o700, parents=True, exist_ok=True)
         info = directory.lstat()
         if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or stat.S_IMODE(info.st_mode) != 0o700:

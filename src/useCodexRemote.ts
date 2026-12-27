@@ -63,10 +63,12 @@ export const useCodexRemote = () => {
   const isAuthorized = Boolean(relay?.authorized);
   const normalizedChatQuery = chatQuery.trim().toLowerCase();
   const visibleThreads = state.threads
-    .filter((thread) => !normalizedChatQuery || thread.title.toLowerCase().includes(normalizedChatQuery));
+    .filter((thread) => !normalizedChatQuery || [thread.title, thread.cwd ?? ""].some(s => s.toLowerCase().includes(normalizedChatQuery)));
   const transcript = state.transcript?.length
-    ? state.transcript.filter(item => !(item.kind === "event" && ["Turn started", "Turn completed"].includes(item.title))
-      && !(item.kind === "reasoning" && !item.body.trim()))
+    ? state.transcript.filter(item => !(item.kind === "event" && ["Turn started", "Turn completed", "Account"].includes(item.title))
+      && !(item.kind === "reasoning" && !item.body.trim())
+      && !(item.kind === "approval" && item.status === "pending")
+      && !(state.pendingInput?.async && state.pendingInput.id === item.id))
     : state.messages.map((message, index) => ({
         id: `message-${index}`,
         kind: "event" as TranscriptKind,
@@ -140,10 +142,9 @@ export const useCodexRemote = () => {
   }, [resetView]);
 
   useEffect(() => {
-    if (!settings.autoRefresh && !(hasComputer && isAuthorized && !state.threadId)) return;
     const timer = window.setInterval(refreshState, 2500);
     return () => window.clearInterval(timer);
-  }, [refreshState, settings.autoRefresh, hasComputer, isAuthorized, !!state.threadId]);
+  }, [refreshState]);
 
   const persistSettings = async (nextSettings: Settings) => {
     applySettings(nextSettings);
@@ -159,7 +160,6 @@ export const useCodexRemote = () => {
 
   const runDiagnostics = async () => {
     try {
-      await setSettings(settings);
       const result = await getDiagnostics();
       setDiagnostics(result);
       const message = result.ok ? "Diagnostics passed." : "Diagnostics need attention.";
@@ -207,7 +207,6 @@ export const useCodexRemote = () => {
 
   const runConnect = async () => {
     try {
-      await setSettings(settings);
       const result = await connectServer();
       setConnectionMessage(result.message);
       await refreshState();

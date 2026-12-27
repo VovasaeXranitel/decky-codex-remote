@@ -1,4 +1,4 @@
-"""Experimental controller account, enrollment and pairing lifecycle."""
+"""ChatGPT Relay account, controller registration and PC pairing."""
 
 from datetime import datetime
 import hashlib
@@ -25,6 +25,7 @@ class RelayAuth:
         self._flow: StepUpLogin | None = None
         self._login_kind: str | None = None
         self._login_failed = False
+        self._login_succeeded = False
         self._worker: threading.Thread | None = None
         self._message = "Sign in to ChatGPT, authorize this Deck, then pair your PC."
         self._url = ""
@@ -59,6 +60,7 @@ class RelayAuth:
             return {"ok": True, "hasAccount": bool(tokens), "authorized": authorized,
                     "draftScope": draft_scope,
                     "loginKind": self._login_kind, "loginFailed": self._login_failed,
+                    "loginSucceeded": self._login_succeeded,
                     "retryingAccess": bool(self._retry_after),
                     "waitingForBrowser": self._flow is not None, "authorizationUrl": self._url,
                     "message": self._message, "keyStorage": "file_0600"}
@@ -111,6 +113,7 @@ class RelayAuth:
                                scope="codex.remote_control.enroll" if api else "openid profile email offline_access")
             self._flow = flow
             self._login_failed = False
+            self._login_succeeded = False
             self._login_kind = kind
             self._url = flow.url
             self._message = "Complete the login in your browser. You can paste the localhost callback URL here if it cannot open."
@@ -159,6 +162,7 @@ class RelayAuth:
                 else:
                     self._enroll(result["access_token"])
                     self._message = "Deck authorized. Enter the pairing code shown on your PC."
+                self._login_succeeded = True
         except Exception as exc:
             with self._lock:
                 self._login_failed = not flow.failed

@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { markKey, unread, firstUnread } from "../src/chat-logic.ts";
+import { markKey, unread, firstUnread, projectLabel } from "../src/chat-logic.ts";
+
+test("projects show the shortest distinct suffix across Windows and POSIX paths", () => {
+  const paths = ["C:\\code\\app", "/work/app/", "/work/tools"];
+  assert.deepEqual(paths.map(path => projectLabel(path, paths)), ["code/app", "work/app", "tools"]);
+});
 
 test("pin and reading keys require identity and separate PCs and chats", () => {
   assert.equal(markKey("", "pc", "chat"), "");

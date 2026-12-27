@@ -1,4 +1,5 @@
 import base64
+from http.client import HTTPConnection
 import json
 from pathlib import Path
 import tempfile
@@ -109,6 +110,23 @@ class RelayIdentityTest(unittest.TestCase):
             auth._saved.pop("controller")
             self.assertEqual(auth.status()["draftScope"], "")
 
+    def test_browser_return_page_does_not_reflect_callback(self):
+        flow = StepUpLogin()
+        self.addCleanup(flow.server.server_close)
+        client = HTTPConnection("127.0.0.1", flow.server.server_port, timeout=3)
+        self.addCleanup(client.close)
+        for state, expected in [("wrong", 400), (flow.state, 200)]:
+            client.request("GET", "/auth/callback?" + urlencode({"state": state, "code": "private-code"}))
+            flow.server.handle_request()
+            response = client.getresponse()
+            self.assertEqual(response.status, expected)
+            body = response.read()
+            self.assertNotIn(b"private-code", body)
+            self.assertNotIn(flow.state.encode(), body)
+            self.assertEqual(response.getheader("Cache-Control"), "no-store")
+            self.assertEqual(response.getheader("Referrer-Policy"), "no-referrer")
+            self.assertEqual(b"Codex Remote" in body, expected == 200)
+
     def test_browser_callback_checks_origin_port_state_and_single_use(self):
         flow = StepUpLogin(scope="openid profile email offline_access")
         try:
@@ -170,6 +188,7 @@ class RelayIdentityTest(unittest.TestCase):
                 with patch("py_modules.codex_remote.infrastructure.relay_auth.RelayApi", return_value=Mock(user_ids={member})):
                     auth._finish_login("account", flow)
                 self.assertEqual(auth.status()["authorized"], preserved)
+                self.assertTrue(auth.status()["loginSucceeded"])
                 if not preserved:
                     self.assertIsNone(auth._cached)
 
@@ -199,6 +218,7 @@ class RelayIdentityTest(unittest.TestCase):
             with patch("py_modules.codex_remote.infrastructure.relay_auth.RelayApi") as api:
                 auth._finish_login("account", flow)
             self.assertEqual(auth._saved, original)
+            self.assertFalse(auth.status()["loginSucceeded"])
             api.assert_not_called()
             self.assertIsNone(auth._flow)
             self.assertFalse(auth._path.exists())

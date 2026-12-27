@@ -1,8 +1,24 @@
 # Screenshot Provenance
 
+## 0.4.0 · Steam Deck Game Mode
+
+Captured directly from the installed plugin in Game Mode on 2026-12-28,
+using a dedicated conversation with a real Codex desktop host over ChatGPT
+Relay. The interface follows Steam's Russian language setting. Conversation
+text is in English. These are native Steam UI captures, not mockups.
+
+- `compact-0.4.0.png`: latest reply and composer in Quick Access.
+- `fullscreen-0.4.0.png`: expanded chat with the project sidebar hidden.
+- `question-0.4.0.png`: a live question with the first option selected.
+- `replies-0.4.0.png`: quick replies above the message field.
+
+Only the panel or workspace was captured. The system profile bar, computer
+name and unrelated conversations are outside the captures. The screenshots
+are repository documentation and are not included in the plugin ZIP.
+
 ## 0.3.0 · Steam Deck Game Mode
 
-Both images show the same test conversation in the installed [0.3.0 Relay preview](https://github.com/VovasaeXranitel/decky-codex-remote/releases/tag/v0.3.0). Steam was set to Russian.
+Both images show the same test conversation in the installed [0.3.0 build](https://github.com/VovasaeXranitel/decky-codex-remote/releases/tag/v0.3.0). Steam was set to Russian.
 
 - `compact-0.3.0.png`: the Quick Access panel, captured without the surrounding game.
 - `fullscreen-0.3.0.png`: the full-screen workspace, with the system profile bar excluded and chat search filtered to the test conversation.
