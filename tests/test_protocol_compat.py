@@ -1,5 +1,6 @@
 import json
 import unittest
+from unittest.mock import patch
 
 from py_modules.codex_remote.application.codex_session import CodexSession
 
@@ -22,6 +23,37 @@ class RecordingSession(CodexSession):
 
 
 class ProtocolCompatibilityTest(unittest.TestCase):
+    def test_async_form_is_structured_and_answered_once_as_user_input(self):
+        session = RecordingSession()
+        item = {"type": "agentMessage", "id": "call_1", "delivery": "async",
+                "questions": [{"title": "Choose", "options": ["Panel", "Full"]}]}
+        turn = {"status": "inProgress", "items": [item]}
+        form = session._latest_form({"turns": [turn]})
+        session._last_state.update(threadId="selected", asyncForm=form, threads=[{"id": "selected", "status": "working"}])
+        self.assertEqual(session.state()["threads"][0]["status"], "approval")
+        self.assertEqual(session.state()["pendingInput"]["questions"][0]["options"][1], {"label": "Full"})
+        self.assertNotIn("asyncForm", session.state())
+        payload = {"requestId": "call_1", "answers": {"0": {"answers": ["Full"]}}}
+        with patch.object(session, "_send_reply") as send:
+            for bad in [{**payload, "requestId": "old"}, {**payload, "answers": {"0": {"answers": ["Other"]}}}]:
+                with self.assertRaises(ValueError):
+                    session.send_action("answerForm", json.dumps(bad))
+            session.send_action("answerForm", json.dumps(payload))
+            with self.assertRaises(ValueError):
+                session.send_action("answerForm", json.dumps(payload))
+            send.assert_called_once_with("Full")
+        self.assertNotIn("pendingInput", session.state())
+        self.assertEqual(session.state()["threads"][0]["status"], "working")
+        self.assertEqual(session.sent, [])
+
+    def test_async_form_never_guesses_from_text_or_reopens_after_a_reply(self):
+        item = {"type": "agentMessage", "id": "q", "delivery": "async",
+                "text": "Question?", "questions": [{"title": "Question?"}]}
+        for later in ({"type": "userMessage"}, {"type": "agentMessage"}, {"type": "plan"}, {"isSteer": True}):
+            self.assertIsNone(CodexSession._latest_form({"turns": [{"status": "completed", "items": [item, later]}]}))
+        for change in ({"delivery": None}, {"questions": []}, {"questions": [None]}):
+            self.assertIsNone(CodexSession._latest_form({"turns": [{"status": "inProgress", "items": [{**item, **change}]}]}))
+
     def test_waiting_flags_are_attention_not_working(self):
         session = RecordingSession()
         for flag in ("waitingOnApproval", "waitingOnUserInput"):

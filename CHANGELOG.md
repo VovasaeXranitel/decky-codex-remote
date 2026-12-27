@@ -1,5 +1,39 @@
 # Changelog
 
+## 0.4.0
+
+### Added
+
+- Answer asynchronous Codex questions in Quick Access or full screen. Select an
+  option, switch views and send it once, or dismiss the form without replying.
+- Start the first message of a new chat with `/plan` to request Plan mode
+  using the PC's selected model.
+- Browse conversations by project, search by title or path and collapse the
+  full-screen sidebar. Distinguish folders that share the same name.
+
+### Changed
+
+- Reworked Quick Access around the current conversation. Moved connection
+  diagnostics, text size and access management into Settings.
+- Follow live replies until the reader scrolls away. Added a shortcut back to
+  the latest message and made command output and file changes easier to inspect.
+- Updated English and Russian labels, typography, quick replies and focus
+  indicators. Added confirmation before stopping a task or revoking access.
+
+### Fixed
+
+- Return from Steam's browser after ChatGPT sign-in even when the original
+  plugin screen has been unloaded. Request remote access only after a
+  successful login and leave unrelated browser pages alone.
+- Restore the selected chat highlight and controller navigation between the
+  project list, history and composer. Keep buttons readable with Steam themes
+  enabled and cover the bottom gap in Quick Access.
+- Remove stale approval prompts, duplicate status indicators and account
+  events from the conversation. Reject stale or duplicate form submissions.
+
+**Upgrade:** Keep the plugin settings directory. Existing ChatGPT Relay
+pairings do not need to be recreated for this update.
+
 ## 0.3.1 - 2026-12-27
 
 - Guide users through ChatGPT sign-in, remote access confirmation and PC
@@ -10,9 +44,9 @@
 - Reconnect on background transport failures and clean up interrupted RPCs.
 - Package the Python backend under Decky's py_modules directory and include
   third-party notices. Verify backend imports outside the development checkout.
-- Promote the compact and full-screen Relay interface from the 0.3.0 preview.
+- Carry forward the compact and full-screen Relay interface from 0.3.0.
 
-## 0.3.0 - Relay preview
+## 0.3.0
 
 - Add a full-screen workspace, compact Quick Access chat, Russian localization
   and improved typography. Group completed commands and inspect output and diffs.
@@ -20,8 +54,7 @@
 - Keep account-scoped drafts, insert editable quick replies and prevent replay
   after connection loss. Package text files with LF line endings.
 
-- Prepare separate, version-pinned LAN legacy and Relay alpha documentation,
-  migration warnings and native-device promotion gates; no channel changes.
+- Document connection migration and native-device release checks.
 - Clear stale turn identity on reconnect and synchronize it with authoritative
   snapshots without overwriting newer turn notifications.
 - Fence chat selection against late state, action and history responses; reset
@@ -50,7 +83,7 @@
 - Make ChatGPT Relay the only connection method. Remove LAN discovery, direct URLs, capability tokens, HTTP proxy settings and host-side login controls.
 - Migrate saved settings to PC selection and live updates, preserving the separate Relay identity with restricted file permissions.
 - Add isolated controller/host test harnesses and tests for callback identity, token binding, chunk routing, stream gaps and credential redaction.
-- Verify model replies and reconnect using isolated integration fixtures with Codex 0.177.1. The relay protocol is unofficial and the Linux file-backed key is experimental.
+- Verify model replies and reconnect using isolated integration fixtures with Codex 0.177.1.
 
 ## 0.2.1 - 2026-12-11
 
@@ -423,7 +456,7 @@ Fix Decky runtime startup on Steam Deck.
 
 ## 0.1.0 - 2026-05-31
 
-Initial alpha release.
+Initial release.
 
 - Decky Loader side-panel UI inspired by Codex App.
 - Settings for Codex App Server host, port, token, and refresh behavior.

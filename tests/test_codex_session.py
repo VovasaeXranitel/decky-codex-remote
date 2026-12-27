@@ -185,6 +185,23 @@ class CodexSessionTest(unittest.TestCase):
             self.assertEqual(session.start_chat(sid, "/project", "go"), "new")
             self.assertEqual([call.args[0] for call in rpc.call_args_list], ["thread/start", "turn/start"])
             self.assertEqual(rpc.call_args.args[1]["threadId"], "new")
+            self.assertNotIn("collaborationMode", rpc.call_args.args[1])
+
+    def test_plan_prefix_sets_only_this_new_chat_to_plan_mode(self):
+        session = CodexSession()
+        session._connected = True
+        session._threads = [{"cwd": "/project"}]
+        start = {"thread": {"id": "new", "cwd": "/project"}, "model": "chosen", "reasoningEffort": "medium"}
+        with patch.object(session, "_rpc", side_effect=[start, {}]) as rpc:
+            with self.assertRaises(ValueError):
+                session.start_chat(session.session_id, "/project", "/plan  ")
+            rpc.assert_not_called()
+            session.start_chat(session.session_id, "/project", "/plan Ask me first")
+            self.assertEqual(rpc.call_args.args[1], {
+                "threadId": "new", "input": [{"type": "text", "text": "Ask me first"}],
+                "collaborationMode": {"mode": "plan", "settings": {
+                    "model": "chosen", "reasoning_effort": "medium", "developer_instructions": None}},
+            })
 
     def test_start_chat_does_not_send_after_disconnect(self):
         session = CodexSession()

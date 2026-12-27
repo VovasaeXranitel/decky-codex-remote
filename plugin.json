@@ -5,6 +5,6 @@
   "flags": [],
   "publish": {
     "tags": ["utility", "development", "remote-control"],
-    "description": "Control a Codex App session from the Steam Deck quick access panel."
+    "description": "Follow Codex chats, answer questions and review commands in Quick Access or full screen through ChatGPT Relay."
   }
 }

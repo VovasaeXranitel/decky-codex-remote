@@ -6,7 +6,7 @@ The plugin connects through ChatGPT Relay and stores OAuth access/refresh tokens
 
 Relay login uses the official browser flow with PKCE and state checking, followed by a separate Remote Control step-up. It does not import desktop cookies or clone an existing controller identity. API credentials are sent only to fixed OpenAI HTTPS endpoints; redirects are rejected. Socket challenges bind the signature to the account, device, destination, session token hash, expiry and scope.
 
-The experimental SteamOS key provider uses system OpenSSL and a private-key file with mode 0600 in a directory with mode 0700. This is weaker than a hardware-backed or OS non-exportable key. The wire value `os_protected_nonextractable` is a compatibility label, not a claim about this file provider. An owner/root process can export the key. Use **Revoke this Deck** or revoke it in the PC's connection settings if the Deck or credentials are lost.
+The SteamOS key provider uses system OpenSSL and a private-key file with mode 0600 in a directory with mode 0700. This is weaker than a hardware-backed or OS non-exportable key. The wire value `os_protected_nonextractable` is a compatibility label, not a claim about this file provider. An owner/root process can export the key. Use **Revoke this Deck** or revoke it in the PC's connection settings if the Deck or credentials are lost.
 
 Keep the Deck's `relay/` settings directory private. Revoke a lost Deck from the PC's connection settings. Do not publish OAuth tokens, callback URLs, pairing codes, private keys or VPN subscription URLs in logs or screenshots. Enter passwords and MFA only in the official browser flow.
 

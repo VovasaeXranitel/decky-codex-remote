@@ -5,6 +5,7 @@ import { QuickAccess } from "./QuickAccess";
 import { CHAT_ROUTE, SETTINGS_ROUTE } from "./routes";
 import { SettingsRoute } from "./SettingsRoute";
 import { styles } from "./styles";
+import { stopLoginWatch } from "./login";
 
 const StyledQuickAccess = () => (
   <div className="codexRoot">
@@ -33,6 +34,7 @@ export default definePlugin(() => {
     icon: <FaTerminal />,
     alwaysRender: true,
     onDismount: () => {
+      stopLoginWatch();
       routerHook.removeRoute(CHAT_ROUTE);
       routerHook.removeRoute(SETTINGS_ROUTE);
     },

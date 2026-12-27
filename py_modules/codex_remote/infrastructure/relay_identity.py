@@ -1,4 +1,4 @@
-"""Experimental relay identity protocol. All endpoints are fixed to OpenAI origins."""
+"""ChatGPT Relay identity protocol. All endpoints are fixed to OpenAI origins."""
 
 import base64
 import hashlib
@@ -10,12 +10,26 @@ import time
 from typing import Any
 from urllib import error, parse, request
 
+from py_modules.codex_remote import __version__
 from .tls import client_tls_context
 
 API = "https://chatgpt.com/backend-api"
 ISSUER = "https://auth.openai.com"
 CLIENT_ID = "app_EMoamEEZ73f0CkXaXp7hrann"
 SCOPES = ["remote_control_controller_websocket"]
+
+# Steam can keep the web view visible during token exchange. Never echo the
+# callback URL, authorization code or provider error into this document.
+_RETURN_PAGE = """<!doctype html><html lang="ru"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Codex Remote</title><style>
+body{background:#18191b;color:#f0f1f3;font:20px/1.5 sans-serif;display:grid;
+place-content:center;text-align:center;min-height:100vh;margin:0}
+p{color:#c4c7cf;margin:8px 24px}</style>
+<strong>Codex Remote</strong>
+<p>Запрос принят. Возвращаемся в Codex…</p>
+<p>Если браузер остался открыт, нажмите B.</p>
+<p lang="en">Returning to Codex. Press B if this page stays open.</p></html>""".encode("utf-8")
 
 
 class RelayHttpError(RuntimeError):
@@ -60,7 +74,7 @@ class RelayApi:
 
     def headers(self) -> dict:
         return {"Authorization": "Bearer " + self._access, "ChatGPT-Account-Id": self.account_id,
-                "originator": "codex_cli_rs", "User-Agent": "codex-remote-decky/0.3.1"}
+                "originator": "codex_cli_rs", "User-Agent": f"codex-remote-decky/{__version__}"}
 
     def call(self, path: str, body: dict | None = None, method: str | None = None) -> dict:
         headers = self.headers()
@@ -93,10 +107,12 @@ class StepUpLogin:
 
             def do_GET(self) -> None:
                 valid = owner.accept_callback(self.path)
-                message = b"Authorization received. You can close this tab." if valid else b"Invalid authorization callback."
+                message = _RETURN_PAGE if valid else b"Invalid authorization callback."
                 self.send_response(200 if valid else 400)
-                self.send_header("Content-Type", "text/plain; charset=utf-8")
+                self.send_header("Content-Type", ("text/html" if valid else "text/plain") + "; charset=utf-8")
                 self.send_header("Cache-Control", "no-store")
+                self.send_header("Referrer-Policy", "no-referrer")
+                self.send_header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'")
                 self.send_header("Content-Length", str(len(message)))
                 self.end_headers()
                 self.wfile.write(message)

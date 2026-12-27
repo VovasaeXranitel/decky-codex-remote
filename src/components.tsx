@@ -1,6 +1,6 @@
 import { t } from "./i18n";
 import { Focusable, GamepadButton } from "@decky/ui";
-import { firstUnread } from "./chat-logic";
+import { FaTerminal, FaChevronRight, FaFileAlt } from "react-icons/fa";
 import { activityGroups } from "./activity-logic";
 import { itemDetail } from "./api";
 import {
@@ -48,6 +48,7 @@ export const CodexButton: FC<CodexButtonProps> = ({
       aria-label={title}
       className={`codexButton codexButton-${variant}${disabled ? " codexButton-disabled" : ""}${className ? ` ${className}` : ""}`}
       focusClassName="codexFocus"
+      noFocusRing
       onActivate={activate}
       onClick={activate}
       onOKButton={activate}
@@ -76,17 +77,18 @@ export const TranscriptCard: FC<{ item: TranscriptItem; open?: () => void }> = (
   return (
     <article data-item-id={item.id} data-detail={open ? "yes" : undefined} onClick={open}
       className={`codexTranscriptItem codexTranscriptItem-${item.kind}`}>
-      <header className="codexTranscriptMeta">
-        <span>{t(item.title || transcriptLabel[item.kind])}{open && " ›"}</span>
+      {item.kind !== "user" && item.kind !== "assistant" && <header className="codexTranscriptMeta">
+        {open && (item.kind === "file" ? <FaFileAlt /> : <FaTerminal />)}
+        <span>{t(item.title || transcriptLabel[item.kind])}{open && <FaChevronRight />}</span>
         {item.status && !["final_answer", "commentary", "sent"].includes(item.status) &&
           <span className="codexTranscriptState">{t(item.status)}</span>}
-      </header>
-      {item.body && (
+      </header>}
+      {item.body && !open && (
         <div className={`codexTranscriptBody${isCodeLike ? " codexTranscriptCode" : ""}`}>
           {item.kind === "assistant" ? preview.split(/(\*\*[^*\n]+\*\*|`[^`\n]+`)/g).map((part, i) =>
             i % 2 === 0 ? part : part.startsWith("`") ? <code key={i}>{part.slice(1, -1)}</code>
               : <strong key={i}>{part.slice(2, -2)}</strong>
-          ) : item.kind === "file" || item.kind === "system" || item.kind === "error" || item.kind === "event" ? t(preview) : preview}
+          ) : item.kind === "file" || item.kind === "system" || item.kind === "error" || item.kind === "event" || item.kind === "approval" ? t(preview) : preview}
         </div>
       )}
     </article>
@@ -111,16 +113,22 @@ export const TranscriptScroller: FC<{
   lastReadId?: string;
   items: TranscriptItem[];
   onExitTop: () => void;
+  onExitLeft?: () => void;
+  status: CodexState["status"];
   onExitBottom?: () => void;
   onLoadOlder?: () => Promise<void>;
   loadingOlder?: boolean;
-}> = ({ items, sessionId, threadId, lastReadId, onExitTop, onExitBottom, onLoadOlder, loadingOlder }) => {
+}> = ({ status, items, sessionId, threadId, lastReadId, onExitTop, onExitLeft, onExitBottom, onLoadOlder, loadingOlder }) => {
   const scrollerRef = useRef<HTMLDivElement | null>(null);
   const detailRef = useRef<HTMLDivElement | null>(null);
   const boundary = useRef(lastReadId);
   const groups = activityGroups(items, boundary.current);
   const [detail, setDetail] = useState<{item: TranscriptItem; text: string; session: string} | null>(null);
   const open = (item: TranscriptItem) => {
+    if (item.kind === "tool") {
+      setDetail({item, text: item.body, session: sessionId});
+      return;
+    }
     const request = { item, text: t("Loading..."), session: sessionId };
     setDetail(request);
     const finish = (text: string) => setDetail(current => current === request ? { ...request, text } : current);
@@ -158,6 +166,7 @@ export const TranscriptScroller: FC<{
     if (item) open(item);
   };
   const listRef = useRef<HTMLDivElement | null>(null);
+  const [away, setAway] = useState(false);
   const followTailRef = useRef(true);
   const previousLayout = useRef<{
     firstId: string | undefined; height: number; top: number;
@@ -228,12 +237,7 @@ export const TranscriptScroller: FC<{
     const retained = anchor && (prepended || !followTailRef.current)
       ? [...element.querySelectorAll<HTMLElement>("[data-item-id]")].find((item) => item.dataset.itemId === anchor.id)
       : undefined;
-    const next = !previous && lastReadId ? firstUnread(items.map(i => i.id), lastReadId) : undefined;
-    const target = next && [...element.querySelectorAll<HTMLElement>("[data-item-id]")].find(i => i.dataset.itemId === next);
-    if (target) {
-      followTailRef.current = false;
-      element.scrollTop += target.getBoundingClientRect().top - element.getBoundingClientRect().top;
-    } else if (retained && anchor) {
+    if (retained && anchor) {
       element.scrollTop += retained.getBoundingClientRect().top - element.getBoundingClientRect().top - anchor.offset;
     } else if (prepended && previous && element.scrollHeight > previous.height) {
       element.scrollTop = previous.top + element.scrollHeight - previous.height;
@@ -248,6 +252,7 @@ export const TranscriptScroller: FC<{
     if (!list || typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(() => followTail());
     observer.observe(list);
+    if (scrollerRef.current) observer.observe(scrollerRef.current);
     return () => observer.disconnect();
   }, []);
 
@@ -258,13 +263,11 @@ export const TranscriptScroller: FC<{
         [GamepadButton.DIR_RIGHT]: t("Details"),
         [GamepadButton.OK]: t("Reply"),
         [GamepadButton.OPTIONS]: t("Chat header"),
-        [GamepadButton.BUMPER_LEFT]: t("Page up"),
-        [GamepadButton.BUMPER_RIGHT]: t("Page down"),
-        ...(onLoadOlder ? { [GamepadButton.SECONDARY]: t("Earlier messages") } : {}),
       }}
       aria-label={t("Conversation. Use up and down to scroll.")}
       className="codexTranscriptScroller"
       focusClassName="codexTranscriptScrollerFocus"
+      noFocusRing
       // Steam's navigation node ignores tabIndex unless this runtime prop is set.
       // @ts-expect-error focusable is supported by Steam UI but omitted from Decky's public type.
       focusable={true}
@@ -280,7 +283,11 @@ export const TranscriptScroller: FC<{
         onExitTop();
       }}
       onGamepadDirection={(event) => {
-        if (event.detail.button === GamepadButton.DIR_RIGHT) {
+        if (event.detail.button === GamepadButton.DIR_LEFT && onExitLeft) {
+          event.preventDefault();
+          event.stopPropagation();
+          onExitLeft();
+        } else if (event.detail.button === GamepadButton.DIR_RIGHT) {
           event.preventDefault();
           event.stopPropagation();
           openVisible();
@@ -292,6 +299,7 @@ export const TranscriptScroller: FC<{
         const element = scrollerRef.current;
         if (element) {
           followTailRef.current = isNearTranscriptTail(element.scrollTop, element.clientHeight, element.scrollHeight);
+          setAway(!followTailRef.current);
           if (previousLayout.current) {
             previousLayout.current.top = element.scrollTop;
             previousLayout.current.anchor = readAnchor(element);
@@ -311,12 +319,20 @@ export const TranscriptScroller: FC<{
             ...item, id: group[0].id, title: `${group.length} commands`,
           };
           return <TranscriptCard item={preview} key={`${preview.id}-${index}`}
-            open={item.kind === "command" || item.kind === "file" ? () => open(item) : undefined} />;
+            open={item.kind === "command" || item.kind === "file" || (item.kind === "tool" && !!item.body)
+              ? () => open(item) : undefined} />;
         }) : (
           <div className="codexEmptyTranscript">{t("Connect to Codex to load the conversation.")}</div>
         )}
+        <StatusDot status={status} withLabel />
       </div>
     </Focusable>
+    {away && !detail && <CodexButton className="codexTail" onClick={() => {
+      followTailRef.current = true;
+      followTail();
+      setAway(false);
+      scrollerRef.current?.focus();
+    }}>↓ {t("Latest")}</CodexButton>}
     {detail && detail.session === sessionId && (
       <Focusable className="codexDetail" ref={detailRef} {...{ focusable: true }} tabIndex={0}
         onButtonDown={event => {

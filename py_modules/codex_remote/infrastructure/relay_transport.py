@@ -1,4 +1,4 @@
-"""Experimental protocol-v3 controller stream for the ChatGPT relay."""
+"""Protocol-v3 controller stream for ChatGPT Relay."""
 
 import base64
 from datetime import datetime

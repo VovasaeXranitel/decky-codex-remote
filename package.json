@@ -1,14 +1,14 @@
 {
   "name": "codex-remote-decky",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "repository": "https://github.com/VovasaeXranitel/decky-codex-remote",
-  "description": "Decky Loader plugin for controlling Codex App from Steam Deck.",
+  "description": "Control Codex on your PC from Steam Deck through ChatGPT Relay.",
   "type": "module",
   "license": "MIT",
   "packageManager": "pnpm@9.15.9",
   "scripts": {
     "build": "node node_modules/rollup/dist/bin/rollup -c",
-    "test:frontend": "node --experimental-strip-types --test tests/*-logic.test.ts",
+    "test:frontend": "node --test tests/*-logic.test.ts",
     "watch": "node node_modules/rollup/dist/bin/rollup -c -w",
     "package": "powershell -ExecutionPolicy Bypass -File scripts/package.ps1",
     "test:bundle": "node --test tests/bundle.test.mjs"

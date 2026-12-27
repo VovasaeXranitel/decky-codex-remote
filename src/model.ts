@@ -28,7 +28,7 @@ export type InputQuestion = {
   options?: { label: string; description: string }[] | null;
 };
 
-export type PendingInput = { id: string; questions: InputQuestion[] };
+export type PendingInput = { id: string; questions: InputQuestion[]; async?: boolean };
 
 export type TranscriptKind =
   | "assistant"
@@ -52,6 +52,7 @@ export type TranscriptItem = {
 };
 
 export type CodexThread = {
+  cwd?: string;
   id: string;
   title: string;
   status: CodexState["status"];
@@ -68,6 +69,7 @@ export type RelayInfo = ConnectionCheck & {
   selectedPC?: string;
   loginKind?: "account" | "controller" | null;
   loginFailed?: boolean;
+  loginSucceeded?: boolean;
   retryingAccess?: boolean;
   draftScope?: string;
   hasAccount: boolean;
