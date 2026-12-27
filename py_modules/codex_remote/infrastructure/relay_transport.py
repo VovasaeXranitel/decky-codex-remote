@@ -11,7 +11,7 @@ from typing import Any
 import uuid
 
 from .websocket_transport import WebSocketTransport
-from codex_remote.domain.models import HostStreamLost
+from py_modules.codex_remote.domain.models import HostStreamLost
 
 RELAY_URL = "wss://chatgpt.com/backend-api/codex/remote/control/client"
 SCOPES = ["remote_control_controller_websocket"]

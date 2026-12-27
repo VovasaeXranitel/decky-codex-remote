@@ -2,8 +2,8 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
-from codex_remote.domain.models import computer_selected
-from codex_remote.infrastructure.settings_store import SettingsStore
+from py_modules.codex_remote.domain.models import computer_selected
+from py_modules.codex_remote.infrastructure.settings_store import SettingsStore
 
 
 class ConnectionSettingsTest(unittest.TestCase):

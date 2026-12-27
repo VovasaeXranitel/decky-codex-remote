@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useChatDraft } from "./useChatDraft";
 
 import {
-  connectServer,
+  connectServer, choosePC,
   disconnectServer,
   getDiagnostics,
   getSettings,
@@ -34,6 +34,8 @@ export const useCodexRemote = () => {
   const actionInFlight = useRef(false);
   const [relay, setRelay] = useState<RelayInfo | null>(null);
   const [computers, setComputers] = useState<RelayComputer[]>([]);
+  const [settingsReady, setSettingsReady] = useState(false);
+  const relayGeneration = useRef(0);
   const draft = useChatDraft(relay?.authorized ? relay.draftScope ?? "" : "", settings.relayEnvironmentId, state.threadId);
   const { reply, setReply } = draft;
 
@@ -54,6 +56,7 @@ export const useCodexRemote = () => {
       resetView();
     }
     setLocalSettings(next);
+    setSettingsReady(true);
   }, [resetView]);
 
   const hasComputer = Boolean(settings.relayEnvironmentId);
@@ -117,20 +120,30 @@ export const useCodexRemote = () => {
     let active = true;
     const refresh = () => {
       const generation = viewGeneration.current;
-      return getRelay().then((info) => { if (active && generation === viewGeneration.current) setRelay(info); }).catch(() => {
+      const request = relayGeneration.current;
+      return getRelay().then((info) => {
+        if (!active || request !== relayGeneration.current || generation !== viewGeneration.current) return;
+        if (info.selectedPC !== undefined && info.selectedPC !== selectedComputer.current) {
+          setLocalSettings(prev => ({ ...prev, relayEnvironmentId: info.selectedPC! }));
+          selectedComputer.current = info.selectedPC;
+          resetView();
+        }
+        setSettingsReady(true);
+        setRelay(info);
+      }).catch(() => {
         if (active && generation === viewGeneration.current) setConnectionMessage("Unable to read relay account state.");
       });
     };
     refresh();
     const timer = window.setInterval(refresh, 2500);
     return () => { active = false; window.clearInterval(timer); };
-  }, []);
+  }, [resetView]);
 
   useEffect(() => {
-    if (!settings.autoRefresh) return;
+    if (!settings.autoRefresh && !(hasComputer && isAuthorized && !state.threadId)) return;
     const timer = window.setInterval(refreshState, 2500);
     return () => window.clearInterval(timer);
-  }, [refreshState, settings.autoRefresh]);
+  }, [refreshState, settings.autoRefresh, hasComputer, isAuthorized, !!state.threadId]);
 
   const persistSettings = async (nextSettings: Settings) => {
     applySettings(nextSettings);
@@ -158,23 +171,38 @@ export const useCodexRemote = () => {
   };
 
   const runRelay = async (operation: () => Promise<RelayInfo>) => {
+    ++relayGeneration.current;
+    setConnectionMessage("");
     try {
       const result = await operation();
+      ++relayGeneration.current;
       setRelay(result);
       if (!result.ok) setConnectionMessage(result.message);
+      return result;
     }
     catch { setConnectionMessage("Relay request failed. Check your connection."); }
   };
   const refreshComputers = async () => {
+    const generation = viewGeneration.current;
     try {
       const result = await relayComputers();
+      if (generation !== viewGeneration.current) return false;
       setComputers(result.computers);
       if (!result.ok) setConnectionMessage(result.message || "Unable to list paired computers.");
-    } catch { setConnectionMessage("Unable to list paired computers."); }
+      return result.ok;
+    } catch { setConnectionMessage("Unable to list paired computers."); return false; }
   };
   const runRelayPair = async (code: string) => {
-    await runRelay(() => relayPair(code));
-    await refreshComputers();
+    const result = await runRelay(() => relayPair(code));
+    if (!result?.ok) return false;
+    return refreshComputers();
+  };
+  const selectPC = async (id: string) => {
+    if (!relay?.authorized || !relay.draftScope) return false;
+    const saved = await choosePC(id, relay.draftScope);
+    window.dispatchEvent(new CustomEvent("codex-remote-settings", { detail: saved }));
+    await refreshState();
+    return true;
   };
 
   const runConnect = async () => {
@@ -272,10 +300,10 @@ export const useCodexRemote = () => {
     settings, state, transcript, visibleThreads, persistSettings, refreshState, runAction,
     runConnect, runDiagnostics, runDisconnect, runSelectThread, runLoadHistory,
     historyLoading, setChatQuery, setReply,
-    relay, computers, refreshComputers, runRelayPair,
+    relay, computers, refreshComputers, runRelayPair, selectPC, settingsReady,
     runRelayLogin: async (kind: string) => {
       if (kind === "account") window.dispatchEvent(new Event("codex-remote-session-reset"));
-      await runRelay(() => relayLogin(kind));
+      const result = await runRelay(() => relayLogin(kind));
       try {
         const saved = await getSettings();
         window.dispatchEvent(new CustomEvent("codex-remote-settings", { detail: saved }));
@@ -283,6 +311,7 @@ export const useCodexRemote = () => {
       } catch {
         setConnectionMessage("Unable to refresh settings after login.");
       }
+      return result;
     },
     runRelayCallback: (url: string) => runRelay(() => relayCallback(url)),
     runRelayCancel: () => runRelay(relayCancel),

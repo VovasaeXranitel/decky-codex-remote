@@ -202,6 +202,17 @@ export const styles = `
 .codexButton-disabled { opacity: .42; }
 .codexFocus, .codexButton:focus { border-color: #9aa3af; box-shadow: inset 0 0 0 1px #9aa3af; color: #fff; outline: none; }
 .codexIconButton { padding: 0; width: 36px; }
+.codexSetup, .codexConnect { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.codexSetup { padding: 8px 2px; }
+.codexFull .codexSetup { max-width: 380px; margin: auto; max-height: 100%; overflow-y: auto; }
+.codexSetup > .codexIconButton { align-self: flex-end; flex-shrink: 0; }
+.codexConnect { color: #b6bbc4; font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
+.codexConnect strong { font-size: 16px; color: #f3f4f6; }
+.codexConnect .codexButton { height: auto; min-height: 38px; padding: 8px; font-size: 13px; }
+.codexConnect .codexPC { display: grid; grid-template-columns: auto minmax(0,1fr) auto; gap: 8px; }
+.codexPC small { color: #81d8bf; }
+.codexPC.codexButton-disabled small { color: #b6bbc4; }
+.codexChatsTop { flex-wrap: wrap; }
 
 .codexInlineError { color: #d89aa4; font-size: 10px; line-height: 1.3; padding: 0 2px; }
 

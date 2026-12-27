@@ -6,16 +6,16 @@ from typing import Any
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import decky_plugin
-from codex_app_client import CodexAppClient
-from codex_remote.domain.defaults import DISCONNECTED_STATE
-from codex_remote.domain.models import computer_selected, normalize_settings
-from codex_remote.infrastructure.settings_store import SettingsStore
-from codex_remote.infrastructure.relay_auth import RelayAuth
+from py_modules.codex_remote.application.codex_session import CodexSession
+from py_modules.codex_remote.domain.defaults import DISCONNECTED_STATE
+from py_modules.codex_remote.domain.models import computer_selected, normalize_settings
+from py_modules.codex_remote.infrastructure.settings_store import SettingsStore
+from py_modules.codex_remote.infrastructure.relay_auth import RelayAuth
 
 
 class Plugin:
     _relay_auth = None
-    _client = CodexAppClient()
+    _client = CodexSession()
 
     async def _main(self) -> None:
         decky_plugin.logger.info("Codex Remote backend started")
@@ -67,7 +67,23 @@ class Plugin:
         return Plugin._client.connect()
 
     async def get_relay(self) -> dict[str, Any]:
-        return {**Plugin._relay(self).status()}
+        return {**Plugin._relay(self).status(), "selectedPC": Plugin._read_settings(self)["relayEnvironmentId"]}
+
+    async def choose_pc(self, computer_id: str, scope: str) -> dict[str, Any]:
+        relay = Plugin._relay(self)
+        if not scope or scope != relay.status().get("draftScope"):
+            raise ValueError("Authorization changed. Refresh the PC list.")
+        if not any(pc["id"] == computer_id and pc["online"] for pc in relay.environments()):
+            raise ValueError("PC is offline or no longer paired.")
+        if scope != relay.status().get("draftScope"):
+            raise ValueError("Authorization changed. Refresh the PC list.")
+        settings = await self.set_settings({**Plugin._read_settings(self), "relayEnvironmentId": computer_id})
+        client = Plugin._client
+        client._relay_auth = relay
+        error = client.begin_connect()
+        if error:
+            raise RuntimeError(error)
+        return settings
 
     async def relay_login(self, kind: str) -> dict[str, Any]:
         try:
@@ -110,7 +126,7 @@ class Plugin:
     def _reset_client(self, settings: dict[str, Any]) -> None:
         # Never reuse an old worker or its cached data across identity/PC boundaries.
         Plugin._client.disconnect()
-        client = CodexAppClient()
+        client = CodexSession()
         client._relay_auth = Plugin._relay(self)
         client.configure(settings)
         client.disconnect()  # A new context requires an explicit Connect action.

@@ -5,11 +5,11 @@ import time
 import uuid
 from typing import Any
 
-from codex_remote.domain.models import AuthorizationRequired, HostStreamLost, computer_selected, normalize_settings
-from codex_remote.application.transcript_mapper import TranscriptMapper
-from codex_remote.application.app_server_protocol import RpcError, approval_result
-from codex_remote.application.thread_history import ThreadHistory
-from codex_remote.infrastructure.relay_transport import RelayTransport
+from py_modules.codex_remote.domain.models import AuthorizationRequired, HostStreamLost, computer_selected, normalize_settings
+from py_modules.codex_remote.application.transcript_mapper import TranscriptMapper
+from py_modules.codex_remote.application.app_server_protocol import RpcError, approval_result
+from py_modules.codex_remote.application.thread_history import ThreadHistory
+from py_modules.codex_remote.infrastructure.relay_transport import RelayTransport
 
 
 class CodexSession:
@@ -83,9 +83,12 @@ class CodexSession:
             self._connection_enabled = True
             self._history = ThreadHistory(self._rpc)
 
-    def connect(self) -> dict[str, Any]:
+    def begin_connect(self) -> str | None:
         self._connection_enabled = True
-        start_error = self._start_connection()
+        return self._start_connection()
+
+    def connect(self) -> dict[str, Any]:
+        start_error = self.begin_connect()
         if start_error:
             return {"ok": False, "message": start_error}
 
@@ -296,7 +299,7 @@ class CodexSession:
                     "clientInfo": {
                         "name": "codex-remote-decky",
                         "title": "Codex Remote",
-                        "version": "0.3.0",
+                        "version": "0.3.1",
                     },
                     "capabilities": {"experimentalApi": True, "requiredHumanApproval": True},
                 }, timeout=8)
@@ -379,36 +382,35 @@ class CodexSession:
             self._pending[request_id] = {"event": event}
         try:
             self._send_json({"jsonrpc": "2.0", "id": request_id, "method": method, "params": params or {}})
-        except Exception:
+            if threading.current_thread() is self._thread:
+                deadline = time.monotonic() + timeout
+                while not event.is_set() and time.monotonic() < deadline:
+                    try:
+                        self._receive_once(timeout=min(0.2, max(0.01, deadline - time.monotonic())))
+                    except socket.timeout:
+                        pass
+            else:
+                event.wait(timeout)
+            if not event.is_set():
+                raise TimeoutError(f"{method} timed out")
+        finally:
             with self._lock:
-                self._pending.pop(request_id, None)
-            raise
-
-        deadline = time.time() + timeout
-        if threading.current_thread() is self._thread:
-            while not event.is_set() and time.time() < deadline:
-                try:
-                    self._receive_once(timeout=min(0.2, max(0.01, deadline - time.time())))
-                except socket.timeout:
-                    pass
-        else:
-            event.wait(timeout)
-
-        if not event.is_set():
-            with self._lock:
-                self._pending.pop(request_id, None)
-            raise TimeoutError(f"{method} timed out")
-        with self._lock:
-            result = self._pending.pop(request_id)
+                result = self._pending.pop(request_id)
         if "error" in result:
             error = result["error"]
             raise RpcError(error) if isinstance(error, dict) else RuntimeError(error)
         return result.get("result")
 
     def _receive_once(self, timeout: float = 1.0) -> None:
-        opcode, payload = self._transport.receive_frame(timeout)
+        try:
+            opcode, payload = self._transport.receive_frame(timeout)
+        except (HostStreamLost, AuthorizationRequired):
+            raise
+        except (RuntimeError, ValueError) as exc:
+            # A closed socket or broken frame sequence is not an RPC rejection.
+            raise ConnectionError("Relay stream interrupted") from exc
         if opcode == 0x8:
-            raise RuntimeError("WebSocket closed by server.")
+            raise ConnectionError("WebSocket closed by server.")
         if opcode == 0x9:
             self._transport.send_frame(0xA, payload)
             return
@@ -647,7 +649,10 @@ class CodexSession:
                     "messages": messages or ["Connected to Codex App Server."],
                 }
         except Exception as exc:
-            if force:
+            # Only the reader can retire a broken connection. A post-action
+            # refresh on a caller thread must not invalidate an acknowledged send.
+            if force or (threading.current_thread() is self._thread and
+                         isinstance(exc, (OSError, HostStreamLost, AuthorizationRequired))):
                 raise
             self._add_message(f"Refresh failed: {exc}")
 
@@ -732,15 +737,11 @@ class CodexSession:
 
     def _answer_approval(self, approved: bool, request_id: str | None = None) -> None:
         with self._lock:
-            approval = self._requests.get(request_id) if request_id else self._current_request("approval")
+            approval = self._requests.get(request_id) if request_id else None
             if not approval or approval["kind"] != "approval" or approval["params"].get("threadId", self._active_thread_id) != self._active_thread_id:
                 raise ValueError("Approval is no longer pending in this chat.")
-        if not approval:
-            self._add_event("event", "Approval", "No approval is pending.", "")
-            return
-        result = approval_result(approval["method"], approved, approval["params"])
-        self._send_json({"jsonrpc": "2.0", "id": approval["rpc_id"], "result": result})
-        with self._lock:
+            result = approval_result(approval["method"], approved, approval["params"])
+            self._send_json({"jsonrpc": "2.0", "id": approval["rpc_id"], "result": result})
             self._requests.pop(str(approval["rpc_id"]), None)
             self._pending_approval = None
         self._add_event("approval", "Approval answered", "Approved from Steam Deck." if approved else "Denied from Steam Deck.", "completed" if approved else "denied")

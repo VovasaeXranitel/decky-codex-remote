@@ -1,7 +1,7 @@
 import json
 import unittest
 
-from codex_remote.application.codex_session import CodexSession
+from py_modules.codex_remote.application.codex_session import CodexSession
 
 
 class RecordingSession(CodexSession):
@@ -107,9 +107,15 @@ class ProtocolCompatibilityTest(unittest.TestCase):
     def test_stale_approval_does_not_answer_another_request(self):
         session = RecordingSession()
         session._handle_message({"id": 21, "method": "item/commandExecution/requestApproval", "params": {"threadId": "selected", "command": "echo ok"}})
-        with self.assertRaises(ValueError):
-            session.send_action("approve", "20")
+        for action in ("approve", "deny"):
+            for request_id in ("20", None, ""):
+                with self.subTest(action=action, request_id=request_id), self.assertRaises(ValueError):
+                    session.send_action(action, request_id)
         self.assertEqual(session.sent, [])
+        session.send_action("deny", "21")
+        with self.assertRaises(ValueError):
+            session.send_action("approve", "21")
+        self.assertEqual(len(session.sent), 1)
 
     def test_other_thread_notifications_do_not_change_selection(self):
         session = RecordingSession()

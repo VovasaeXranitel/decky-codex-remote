@@ -1,6 +1,6 @@
 import unittest
 
-from codex_remote.application.transcript_mapper import TranscriptMapper
+from py_modules.codex_remote.application.transcript_mapper import TranscriptMapper
 
 
 class TranscriptMapperTest(unittest.TestCase):

@@ -21,6 +21,7 @@ export const connectServer = callable<[], ConnectionCheck>("connect");
 export const disconnectServer = callable<[], ConnectionCheck>("disconnect");
 export const getDiagnostics = callable<[], DiagnosticResult>("get_diagnostics");
 export const getRelay = callable<[], RelayInfo>("get_relay");
+export const choosePC = callable<[string, string], Settings>("choose_pc");
 export const relayLogin = callable<[string], RelayInfo>("relay_login");
 export const relayCallback = callable<[string], RelayInfo>("relay_callback");
 export const relayCancel = callable<[], RelayInfo>("relay_cancel");

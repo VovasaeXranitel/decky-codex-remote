@@ -1,38 +1,22 @@
-# Codex Remote v0.2.2
+# Codex Remote 0.3.1
 
-Connect Steam Deck to your Codex desktop app through ChatGPT Relay. This alpha replaces direct LAN/URL connections with browser sign-in, separate Deck authorization, manual PC pairing and PC selection.
+Follow Codex from the compact Steam Deck panel or open a full-screen workspace.
+Sign in to ChatGPT, confirm remote access when prompted, then choose an online PC
+to open its chats. Use Add PC for first-time pairing.
 
-## Security update
+- Search, pin and start chats, track unread updates, and edit quick replies.
+- Read command output and file changes. Approval decisions require the exact pending request.
+- Recover from interrupted connections without replaying messages. A failed
+  access refresh no longer deletes the saved controller registration.
+- English and Russian interfaces follow Steam's language.
 
-Account login, PC switching and revocation now retire cached session authority; stale UI actions are rejected using a fresh session identifier. Prototype-named question IDs no longer crash the UI. The legacy Rollup preset and its vulnerable build dependency graph were removed, with zero advisories in the updated lockfile. See [the security audit](docs/security-audit-2026-12-15.md) for reproduction evidence, archive verification and scope.
+## Install or update
 
-Starting an account login clears the selected PC. Select a PC and press Connect again after authorization.
+Use the stable channel in DeckyHub or install CodexRemote.zip from this release.
+Replace the plugin files, keeping the separate settings directory. Keep the PC
+awake with Codex running and Control this PC enabled.
 
-## Setup and upgrade
-
-1. Install the plugin in `/home/deck/homebrew/plugins/CodexRemote` and reload it in Decky Loader.
-2. In the desktop app, enable **Settings > Connections > Control this PC**. Keep the PC awake with Codex running.
-3. On Deck, open **Connection**, sign in to the same ChatGPT account/workspace and complete **Authorize Deck**.
-4. Generate a manual pairing code on the PC, enter it on Deck, refresh the PC list, select the PC and connect.
-
-Existing Relay authorization and the selected PC are preserved. The main settings file is migrated automatically: old LAN addresses, capability tokens, remote URLs and proxy settings are removed. Users upgrading from a direct connection need to complete Relay setup. For an existing installation, replace the plugin directory so obsolete runtime files are removed; keep the separate plugin settings directory.
-
-The Deck needs outbound HTTPS/WSS access to OpenAI. Configure any required VPN on SteamOS. The plugin has no network-mode selector or built-in proxy configuration.
-
-## Implementation
-
-- Browser OAuth with PKCE/state checks, a separate Remote Control confirmation and a device key generated on Deck.
-- Controller enrollment, credential refresh, revocation, manual pairing and online PC listing.
-- Protocol-v3 Relay transport carrying the existing chat, history, streaming, approval and question RPCs.
-- Fragmented WebSocket reassembly, partial-read preservation across timeouts, binary JSON envelopes and bounded Relay chunks.
-- Linux system CA discovery and OpenSSL library-path fixes for Decky's embedded Python.
-
-## Validation
-
-- Python: 88 discovered tests. Windows skips two Linux key-provider tests and three schema-dependent tests; Linux runs the key-provider tests and skips the three schema-dependent tests.
-- All three generated-schema contract tests and the isolated, signed-out stdio smoke test passed against Codex 0.177.1.
-- All 12 frontend tests, three emitted-bundle tests, TypeScript checks and the packaged build passed.
-
-## Limits
-
-The Relay controller uses an unofficial, version-sensitive protocol. The SteamOS device key is an exportable software key protected by file permissions, rather than a hardware-backed key. Review [security details](SECURITY.md) and [the migration record](docs/relay-migration.md).
+ChatGPT Relay is the only connection method. Users of 0.2.1 or earlier must
+sign in and pair again. A previously revoked or missing authorization still
+requires confirmation. The Relay protocol is unofficial and can change.
+Device keys are stored in a permission-restricted file, not hardware-backed storage.

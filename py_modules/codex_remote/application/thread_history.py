@@ -1,7 +1,7 @@
 from collections.abc import Callable
 from typing import Any
 
-from codex_remote.application.app_server_protocol import RpcError
+from py_modules.codex_remote.application.app_server_protocol import RpcError
 
 
 class ThreadHistory:

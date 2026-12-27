@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from experiments.relay_device_key import WindowsDeviceKey
-from codex_remote.infrastructure.relay_identity import SCOPES, RelayApi, StepUpLogin, enrollment_proof, validate_step_up
+from py_modules.codex_remote.infrastructure.relay_identity import SCOPES, RelayApi, StepUpLogin, enrollment_proof, validate_step_up
 
 
 def main() -> int:

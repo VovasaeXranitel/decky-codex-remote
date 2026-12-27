@@ -7,8 +7,10 @@ import unittest
 from unittest.mock import Mock, patch
 from urllib.parse import parse_qs, urlencode, urlparse
 
-from codex_remote.infrastructure.relay_auth import RelayAuth
-from codex_remote.infrastructure.relay_identity import StepUpLogin, enrollment_proof, validate_step_up
+from py_modules.codex_remote.infrastructure.relay_auth import RelayAuth
+from py_modules.codex_remote.infrastructure.relay_identity import RelayHttpError, SCOPES
+from py_modules.codex_remote.domain.models import AuthorizationRequired
+from py_modules.codex_remote.infrastructure.relay_identity import StepUpLogin, enrollment_proof, validate_step_up
 
 
 def token(claims):
@@ -17,6 +19,77 @@ def token(claims):
 
 
 class RelayIdentityTest(unittest.TestCase):
+    def _paired(self, directory):
+        auth = RelayAuth(Path(directory))
+        auth._saved = {"tokens": {"account_id": "workspace", "refresh_token": "fixture"},
+                       "controller": {"client_id": "client", "account_user_id": "member",
+                                      "key_id": "key", "public_key": "pub"}}
+        auth._save()
+        auth._key = Mock(key_id="key", public_key="pub")
+        auth._api = Mock(return_value=Mock(user_ids={"member"}))
+        return auth
+
+    def test_denied_refresh_retains_pairing_but_cannot_grant_access(self):
+        for status in (401, 403, 404):
+            for stage in ("start", "finish"):
+                with self.subTest(status=status, stage=stage), tempfile.TemporaryDirectory() as directory:
+                    auth = self._paired(directory)
+                    original = auth._path.read_bytes()
+                    api = auth._api.return_value
+                    challenge = dict(auth._saved["controller"], device_key_challenge={})
+                    denied = RelayHttpError("refresh", status)
+                    api.call.side_effect = ([challenge, denied] if stage == "finish" else [denied]) * 2
+                    with patch("py_modules.codex_remote.infrastructure.relay_auth.enrollment_proof", return_value={}):
+                        with self.assertRaises(AuthorizationRequired):
+                            auth.connection()
+                    self.assertFalse(auth.status()["authorized"])
+                    self.assertEqual(auth._path.read_bytes(), original)
+                    self.assertEqual(api.call.call_count, (2 if status == 401 else 1) * (2 if stage == "finish" else 1))
+                    with self.assertRaises(AuthorizationRequired):
+                        auth.connection()
+                    self.assertEqual(RelayAuth(Path(directory))._saved, auth._saved)
+
+    def test_temporary_denial_recovers_same_controller_and_draft_scope(self):
+        with tempfile.TemporaryDirectory() as directory:
+            auth = self._paired(directory)
+            scope = auth.status()["draftScope"]
+            api = auth._api.return_value
+            record = auth._saved["controller"]
+            api.call.side_effect = [RelayHttpError("start", 403), dict(record, device_key_challenge={}),
+                                    dict(record, scopes=SCOPES, expires_at="2099-01-01T00:00:00Z",
+                                         remote_control_token="fixture")]
+            with self.assertRaises(AuthorizationRequired):
+                auth.connection()
+            self.assertFalse(auth.status()["authorized"])
+            with patch("time.monotonic", return_value=auth._retry_after + 1), patch(
+                "py_modules.codex_remote.infrastructure.relay_auth.enrollment_proof", return_value={}
+            ):
+                auth.connection()
+            self.assertTrue(auth.status()["authorized"])
+            self.assertEqual(auth.status()["draftScope"], scope)
+            self.assertEqual(api.call.call_count, 3)
+
+    def test_different_member_cannot_use_retained_controller(self):
+        with tempfile.TemporaryDirectory() as directory:
+            auth = self._paired(directory)
+            auth._api.return_value.user_ids = {"someone-else"}
+            with self.assertRaises(AuthorizationRequired):
+                auth.connection()
+            auth._api.return_value.call.assert_not_called()
+
+    def test_401_refreshes_once_and_recovers_without_reenrollment(self):
+        with tempfile.TemporaryDirectory() as directory:
+            auth = self._paired(directory)
+            api = auth._api.return_value
+            record = auth._saved["controller"]
+            api.call.side_effect = [RelayHttpError("start", 401), dict(record, device_key_challenge={}),
+                                    dict(record, scopes=SCOPES, expires_at="2099-01-01T00:00:00Z",
+                                         remote_control_token="fixture")]
+            with patch("py_modules.codex_remote.infrastructure.relay_auth.enrollment_proof", return_value={}):
+                self.assertEqual(auth.connection()[1]["client_id"], "client")
+            auth._api.assert_called_with(force_refresh=True)
+            self.assertTrue(auth.status()["authorized"])
+
     def test_draft_scope_is_stable_opaque_and_separated_by_account_and_controller(self):
         with tempfile.TemporaryDirectory() as temporary:
             auth = RelayAuth(Path(temporary) / "relay")
@@ -94,7 +167,7 @@ class RelayIdentityTest(unittest.TestCase):
                 auth._flow = flow
                 auth._login_kind = "account"
                 flow.wait_tokens.return_value = {"access_token": token({"https://api.openai.com/auth": {"chatgpt_account_id": "workspace"}})}
-                with patch("codex_remote.infrastructure.relay_auth.RelayApi", return_value=Mock(user_ids={member})):
+                with patch("py_modules.codex_remote.infrastructure.relay_auth.RelayApi", return_value=Mock(user_ids={member})):
                     auth._finish_login("account", flow)
                 self.assertEqual(auth.status()["authorized"], preserved)
                 if not preserved:
@@ -123,7 +196,7 @@ class RelayIdentityTest(unittest.TestCase):
                 flow.failed = True
                 return {"access_token": "a token that must never be accepted"}
             flow.wait_tokens.side_effect = cancelled_exchange
-            with patch("codex_remote.infrastructure.relay_auth.RelayApi") as api:
+            with patch("py_modules.codex_remote.infrastructure.relay_auth.RelayApi") as api:
                 auth._finish_login("account", flow)
             self.assertEqual(auth._saved, original)
             api.assert_not_called()

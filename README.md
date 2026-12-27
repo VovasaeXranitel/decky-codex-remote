@@ -4,11 +4,11 @@ Control Codex from your Steam Deck, without leaving the game.
 
 [![Latest release](https://img.shields.io/github/v/release/VovasaeXranitel/decky-codex-remote?style=flat-square&color=2f81f7)](https://github.com/VovasaeXranitel/decky-codex-remote/releases/latest) [![Total downloads](https://img.shields.io/github/downloads/VovasaeXranitel/decky-codex-remote/total?style=flat-square&label=downloads&color=238636)](https://github.com/VovasaeXranitel/decky-codex-remote/releases) [![Build](https://img.shields.io/github/actions/workflow/status/VovasaeXranitel/decky-codex-remote/build.yml?branch=main&style=flat-square&label=build)](https://github.com/VovasaeXranitel/decky-codex-remote/actions/workflows/build.yml) [![MIT license](https://img.shields.io/github/license/VovasaeXranitel/decky-codex-remote?style=flat-square&color=8b949e)](https://github.com/VovasaeXranitel/decky-codex-remote/blob/main/LICENSE)
 
-**[Download preview](#releases)** | [Published releases](https://github.com/VovasaeXranitel/decky-codex-remote/releases) | [Setup](#connect-your-pc) | [Troubleshooting](#troubleshooting) | [Changelog](https://github.com/VovasaeXranitel/decky-codex-remote/blob/main/CHANGELOG.md) | [Report an issue](https://github.com/VovasaeXranitel/decky-codex-remote/issues)
+**[Download stable](#releases)** | [Published releases](https://github.com/VovasaeXranitel/decky-codex-remote/releases) | [Setup](#connect-your-pc) | [Troubleshooting](#troubleshooting) | [Changelog](https://github.com/VovasaeXranitel/decky-codex-remote/blob/main/CHANGELOG.md) | [Report an issue](https://github.com/VovasaeXranitel/decky-codex-remote/issues)
 
 Codex runs on your PC. Use this Decky Loader plugin to follow live replies, answer questions, and approve or deny commands from Steam Deck.
 
-> **[0.3.0 Relay preview](https://github.com/VovasaeXranitel/decky-codex-remote/releases/tag/v0.3.0)** requires your own ChatGPT account. The Relay protocol is experimental and may change. ChatGPT Relay is the only supported connection method.
+> **Codex Remote 0.3.1** uses ChatGPT Relay with your own ChatGPT account. The Relay protocol is unofficial and may change.
 
 ## Screenshots
 
@@ -18,7 +18,7 @@ Codex runs on your PC. Use this Decky Loader plugin to follow live replies, answ
 
 Same conversation, two views. Captured on a **Steam Deck in Game Mode** with Russian selected in Steam. Select an image to enlarge it. [Capture details](docs/screenshots/README.md)
 
-## What's new in 0.3.0
+## Features
 
 - **Switch views without losing your chat.** Check progress in Quick Access, then select the expand icon beside the chat title to read longer replies with the chat list alongside.
 - **Find your work.** Search conversations, pin frequent chats, spot unread updates, or start a new chat in a recent project folder.
@@ -31,9 +31,9 @@ Same conversation, two views. Captured on a **Steam Deck in Game Mode** with Rus
 
 ## Releases
 
-**[Download CodexRemote.zip · 0.3.0 Relay preview](https://github.com/VovasaeXranitel/decky-codex-remote/releases/download/v0.3.0/CodexRemote.zip)**
+**[Download CodexRemote.zip · Latest stable](https://github.com/VovasaeXranitel/decky-codex-remote/releases/latest/download/CodexRemote.zip)**
 
-The GitHub Latest badge may lag behind this preview. Check the installed version on your Deck. See [release criteria](docs/release-policy.md).
+In DeckyHub, search for **Codex Remote** by **VovasaeXranitel** and use the **Stable releases** channel. For release history, see the [changelog](CHANGELOG.md).
 
 **Upgrading from 0.2.1 or earlier?** Direct connections are discontinued. Back up the plugin and its separate settings directory privately before updating. Obsolete connection settings are removed on first launch. [Sign in, authorize the Deck and pair your PC](#connect-your-pc) to resume.
 
@@ -41,7 +41,7 @@ The GitHub Latest badge may lag behind this preview. Check the installed version
 
 You need **Steam Deck with Decky Loader** and **a PC running the Codex desktop app with Remote Control enabled**.
 
-1. Extract the [Relay preview ZIP](#releases). Development artifacts from [main builds](https://github.com/VovasaeXranitel/decky-codex-remote/actions/workflows/build.yml) are not stable releases.
+1. Extract the [stable ZIP](#releases). Development artifacts from [main builds](https://github.com/VovasaeXranitel/decky-codex-remote/actions/workflows/build.yml) are not stable releases.
 2. Copy the `CodexRemote` folder to `/home/deck/homebrew/plugins/CodexRemote` on the Deck.
 3. Restart Decky Loader, then open **Codex Remote** in the Quick Access menu.
 
@@ -71,12 +71,10 @@ Steam Deck / Decky  -->  ChatGPT Relay  <--  PC / Codex
 ```
 
 1. Keep Codex running and the PC awake. In the desktop app, open **Settings > Connections > Control this PC** and enable connections.
-2. On Deck, open **Settings > Connection** and **Sign in to ChatGPT** using the same account/workspace.
-3. Choose **Authorize Deck** and complete the separate Remote Control confirmation in your browser.
-4. On PC, choose **Add** in the connection settings. Enter its manual pairing code on Deck and press **Pair PC**.
-5. Press **Refresh PCs**, select your PC, then **Connect** and choose a chat.
+2. Open **Codex Remote** on Deck and sign in with the same ChatGPT account and workspace. Complete the Remote Control confirmation if prompted. If already signed in, choose **Authorize Deck** when shown.
+3. Select an online PC to open its chats. If the PC isn't listed, choose **Add PC** and enter the code from **Add** in the desktop app's connection settings.
 
-The login page opens in Steam's browser. If you complete login on another device and its localhost callback cannot open, paste the complete callback URL into **Callback URL** on Deck. The state and PKCE verifier must match the pending login. Codes and credentials are never included in the plugin ZIP.
+The login page opens in Steam's browser. If the localhost callback cannot open, choose **Enter callback URL** in the panel and paste the complete callback URL on Deck. Never share that URL.
 
 Relay stores OAuth tokens and controller identity under the plugin settings directory (`relay/`). This SteamOS experiment uses an OpenSSL software key in a 0600 file inside a 0700 directory. The private key is exportable by its owner; it does not provide hardware/non-exportable protection. The protocol's `os_protected_nonextractable` value is only a Linux compatibility label, following the community Linux client. **Revoke this Deck** removes the controller's relay authorization.
 
@@ -86,7 +84,7 @@ To test a standalone CLI host instead of the desktop app, use `codex remote-cont
 
 The source-only [relay test harnesses](experiments/README.md) exercise isolated Relay hosts and controllers. They are excluded from the installable ZIP. Relay runtime modules are included; the integration remains unofficial and can break when the service changes.
 
-Updating an existing Relay installation preserves the selected PC and the separate Relay credentials.
+Keep the separate plugin settings directory when updating. If Relay requests authorization again, open **Settings > Connection** and choose **Authorize Deck**.
 
 For the architecture, migration details and validation coverage, see [Relay migration](docs/relay-migration.md).
 
