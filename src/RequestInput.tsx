@@ -6,14 +6,13 @@ import { CodexButton } from "./components";
 import { buildInputAnswers, inputAnswer } from "./input-logic";
 import type { PendingInput } from "./model";
 
-// Only the latest async form's option indices survive a panel/route switch.
-// Text fields and secret responses stay local to the mounted form.
+// Non-secret answers follow the form across views, only in memory.
 const listeners = new Set<() => void>();
 const subscribe = (fn: () => void) => {
   listeners.add(fn);
   return () => { listeners.delete(fn); };
 };
-let selection: { key: string; indices: Record<string, number> } | undefined;
+let selection: { key: string; answers: Record<string, string> } | undefined;
 
 export const RequestInput: FC<{
   formKey: string;
@@ -23,33 +22,27 @@ export const RequestInput: FC<{
 }> = ({ formKey, request, onSubmit, onDismiss }) => {
   const [local, setLocal] = useState<Record<string, string>>({});
   const shared = useSyncExternalStore(subscribe, () => selection, () => undefined);
-  const values = { ...local };
-  if (request.async && shared?.key === formKey) {
-    for (const q of request.questions) {
-      const option = q.options?.[shared.indices[q.id]];
-      if (option && !q.isSecret) values[q.id] = option.label;
-    }
-  }
+  const values = { ...(shared?.key === formKey ? shared.answers : {}), ...local };
   const [sending, setSending] = useState(false);
   const answers = buildInputAnswers(request.questions, values);
-  const setAnswer = (id: string, value: string) => setLocal(previous => ({ ...previous, [id]: value }));
+  const setAnswer = (id: string, value: string) => {
+    if(request.questions.find(q=>q.id===id)?.isSecret)
+      return setLocal(previous=>({...previous,[id]:value}));
+    selection = {key:formKey,answers:{...(selection?.key===formKey?selection.answers:{}),[id]:value}};
+    listeners.forEach(fn=>fn());
+  };
 
   return (
     <section className="codexQuestions" aria-label={t("Codex questions")}>
       {request.questions.map((question) => (
         <div className="codexQuestion" key={question.id}>
           <div className="codexApprovalTitle">{question.question}</div>
-          {question.options?.map((option, index) => (
+          {question.options?.map(option => (
             <CodexButton
               key={option.label}
               className={`codexQuestionOption${inputAnswer(values, question.id) === option.label ? " codexQuestionOption-selected" : ""}`}
               title={option.description}
-              onClick={() => {
-                if (!request.async || question.isSecret) return setAnswer(question.id, option.label);
-                const indices = selection?.key === formKey ? selection.indices : {};
-                selection = { key: formKey, indices: { ...indices, [question.id]: index } };
-                listeners.forEach(fn => fn());
-              }}
+              onClick={() => setAnswer(question.id,option.label)}
             >
               {option.label}
             </CodexButton>

@@ -10,23 +10,36 @@
 
 | Quick Access | Full screen |
 | :---: | :---: |
-| [<img src="docs/screenshots/compact-0.4.0.png" width="226" alt="Compact chat with the latest answer, status and message field">](docs/screenshots/compact-0.4.0.png) | [<img src="docs/screenshots/fullscreen-0.4.0.png" width="570" alt="Expanded conversation with the project sidebar hidden and the composer below the transcript">](docs/screenshots/fullscreen-0.4.0.png) |
+| [<img src="docs/screenshots/compact-0.5.0.png" width="208" alt="Read a completed Codex response and reply from Quick Access">](docs/screenshots/compact-0.5.0.png) | [<img src="docs/screenshots/fullscreen-0.5.0.png" width="592" alt="The same chat in full screen with the project sidebar hidden">](docs/screenshots/fullscreen-0.5.0.png) |
 
-Captured in Steam Deck Game Mode. Steam is set to Russian; the conversation is in English. [About the screenshots](docs/screenshots/README.md)
+Captured in Steam Deck Game Mode using Codex Remote 0.5.0. Steam is set to Russian; the example chat is in English. [About the screenshots](docs/screenshots/README.md)
 
-## What's new in 0.4.0
+## What's new in 0.5.0
 
-- **Find a chat by project.** Open the chat title to browse folders, search by title or path, and pin a conversation. In full screen, hide the sidebar for more reading space.
-- **Answer Codex directly.** Pick an option in Quick Access and finish in full screen. Your selection follows you between views. For an optional question, **Dismiss** closes the form without sending an answer.
-- **Read without losing your place.** Replies follow the latest message until you scroll away. Select **Latest** to catch up. Open grouped commands or file changes for output and diffs.
-- **Start a task in a recent folder.** Choose **New chat**, select a project and enter your request. Prefix the first message with `/plan` to ask Codex to plan the work first.
-- **Stay in the game.** The panel shows working, waiting and completed states without notification sounds. Use **Settings** for text size, PC selection and connection help.
+**Keep track of several chats.** Open the chat title to see conversations that need a response, followed by running tasks, pinned chats and project folders. Search by title or path. Switch to full screen for a longer read, then return to the panel without losing your place or draft.
 
-| Answer a question | Insert a quick reply |
+**Get a quiet notification when needed.** Open **Settings → Notifications and replies**. Notifications are off by default. Choose **Questions and approvals** or **All** to include task completions and failures. Select a notification to open its chat. **Battery saver** pauses background notifications and checks for updates less often while the panel is closed.
+
+| Answer a question | Quick replies | Dictation |
+| :---: | :---: | :---: |
+| [<img src="docs/screenshots/question-0.5.0.png" width="237" alt="A question with Quick Access selected before sending">](docs/screenshots/question-0.5.0.png) | [<img src="docs/screenshots/replies-0.5.0.png" width="237" alt="Suggested replies above the composer">](docs/screenshots/replies-0.5.0.png) | [<img src="docs/screenshots/voice-0.5.0.png" width="237" alt="Russian dictation ready to record a draft">](docs/screenshots/voice-0.5.0.png) |
+
+**Reply without typing.** The lightning button suggests responses for the current task. Save up to two personal phrases in **Notifications and replies**. With an empty draft, select the microphone to dictate for up to 20 seconds in English or Russian. Download the optional speech pack once per language. Audio is processed on the Deck. Both shortcuts fill a draft; review it before choosing **Send**.
+
+**Review what changed.** Open **Chat menu → Task result** to see commands, exit codes and changed files for the latest task. Select a file for its diff or expand the file header for the full path. Review the exact command or permissions before approving a request.
+
+**Choose how the next task runs.** Use **Task options** in a new chat or the menu of an idle chat. Choose a model offered by the paired PC, then set the reasoning level or select **Plan**. **As on PC** uses the host defaults. These choices do not edit the PC's global configuration.
+
+<details>
+<summary>Task options and notification settings</summary>
+
+| Task options | Notifications and replies |
 | :---: | :---: |
-| [<img src="docs/screenshots/question-0.4.0.png" width="252" alt="A question from Codex with two choices and a Send button">](docs/screenshots/question-0.4.0.png) | [<img src="docs/screenshots/replies-0.4.0.png" width="252" alt="Four editable quick replies above the composer">](docs/screenshots/replies-0.4.0.png) |
+| [<img src="docs/screenshots/options-0.5.0.png" width="208" alt="Model, reasoning and Plan mode for a task">](docs/screenshots/options-0.5.0.png) | [<img src="docs/screenshots/preferences-0.5.0.png" width="592" alt="Silent notifications, battery saver, dictation language and personal phrases">](docs/screenshots/preferences-0.5.0.png) |
 
-The lightning button opens quick replies. Choosing a phrase inserts it into your draft; **Send** is separate. Drafts are stored on the Deck per account, controller, PC and chat. Review the exact command or requested permissions before choosing **Approve** or **Deny**.
+Models and reasoning levels depend on your PC and account. Notifications can show chat titles in Steam. Personal phrases are shared on this Deck, while drafts are scoped to the account, controller, PC and chat.
+
+</details>
 
 ## Install
 
@@ -74,6 +87,8 @@ Open **Chat menu → Settings → Connection help → Run diagnostics**.
 | Browser stays open | After confirmation, press **B** to return. For an unfinished login, use **Trouble signing in?** to reopen the login page. Never share a callback URL. |
 | Connection interrupted | Check internet access to `auth.openai.com` and `chatgpt.com`. Wait for recovery or choose **Reconnect**. If a send was not confirmed, check chat history before retrying. |
 | Can't find a project | Open the project in Codex on the paired PC. The folder picker uses recent conversations. |
+| No task notifications | Check **Notifications and replies** and turn off **Battery saver**. The chat already in view does not notify you. |
+| No microphone button | The microphone appears when the draft is empty. Check the selected language and download the pack before recording. |
 
 [Report a problem](https://github.com/VovasaeXranitel/decky-codex-remote/issues/new) with plugin, SteamOS, Decky and Codex versions. Remove private chat content, credentials, codes and callback URLs.
 
@@ -114,5 +129,7 @@ Output: `build/CodexRemote.zip`. Screenshots, tests, local settings and developm
 ## Credits and license
 
 Codex Remote is an independent community plugin for Decky Loader, released under the [MIT license](LICENSE). It is not affiliated with OpenAI or Valve.
+
+Optional dictation uses [Vosk](https://alphacephei.com/vosk/) with [English or Russian speech models](https://alphacephei.com/vosk/models). The speech runtime and models are downloaded on demand, not included in the release ZIP.
 
 **Codex and ChatGPT Relay are developed by OpenAI.** The plugin connects to OpenAI's hosted service and does not bundle Codex. See [Codex remote connections](https://developers.openai.com/codex/remote-connections) and the [Codex source and notices](https://github.com/openai/codex/tree/rust-v0.177.1).

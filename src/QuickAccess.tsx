@@ -7,6 +7,7 @@ import {
   FaFolder, FaSearch, FaEllipsisH, FaCompress, FaColumns, FaTimes,
   FaDesktop,
   FaBolt,
+  FaMicrophone, FaSlidersH, FaFileAlt, FaPen,
   FaPlus,
   FaArrowLeft,
   FaExpand,
@@ -29,12 +30,22 @@ import { canSendMessage } from "./session-logic";
 import { getTaskTarget } from "./task-logic";
 import { useCodexRemote } from "./useCodexRemote";
 
-type QamView = "chat" | "chats" | "new" | "menu" | "stop";
+import { suggestions } from "./feature-logic";
+import { usePreferences, registerPanel } from "./preferences";
+import { ResultPanel, VoicePanel, OptionsPanel, hasResult } from "./TaskPanels";
+import type { Options } from "./model";
+
+type QamView = "chat" | "chats" | "new" | "menu" | "stop" | "options" | "result";
+const folded = new Map<string,string[]>();
+const optionsByChat = new Map<string,Options>();
+const lastFocus = new Map<string,string>();
 
 const NewChat: FC<{ paths: string[]; session: string; back: () => void; open: (id: string) => void }> =
   ({ paths, session, back, open }) => {
     const [cwd, choose] = useState(paths[0] ?? "");
     const [text, edit] = useState("");
+    const [options, change] = useState<Options>();
+    const [editing, configure] = useState(false);
     const [error, fail] = useState("");
     const [busy, setBusy] = useState(false);
     const pending = useRef(false);
@@ -49,7 +60,7 @@ const NewChat: FC<{ paths: string[]; session: string; back: () => void; open: (i
       setBusy(true);
       fail("");
       try {
-        const id = await startChat(session, cwd, text);
+        const id = await startChat(session, cwd, text, options);
         if (mounted.current) open(id);
       } catch {
         fail(t("Start not confirmed. Check Chats before retrying."));
@@ -57,11 +68,13 @@ const NewChat: FC<{ paths: string[]; session: string; back: () => void; open: (i
         setBusy(false);
       }
     };
+    if(editing)return <OptionsPanel session={session} value={options} change={change} back={()=>configure(false)} />;
     return <div className="codexChats codexNew">
       <CodexButton disabled={busy} title={t("Back to chats")} onClick={back}><FaArrowLeft /> {t("New chat")}</CodexButton>
       {cwd ? <>
         <CodexButton disabled={busy} className="codexPath" title={t("Change folder")} onClick={() => choose("")}><FaFolder /> {projectLabel(cwd, paths)} <FaChevronDown /></CodexButton>
         <TextField placeholder={t("Message Codex")} disabled={busy} value={text} onChange={e => edit(e.target.value)} />
+        <CodexButton disabled={busy} onClick={()=>configure(true)}><FaSlidersH/>{options?.model || t("Task options")}</CodexButton>
         <CodexButton variant="primary" disabled={busy || !text.trim() || !paths.includes(cwd)} onClick={start}>
           {busy ? t("Starting...") : t("Start chat")}
         </CodexButton>
@@ -78,6 +91,8 @@ const NewChat: FC<{ paths: string[]; session: string; back: () => void; open: (i
 
 export const QuickAccess: FC<{ full?: boolean }> = ({ full = false }) => {
   const controller = useCodexRemote();
+  const pref = usePreferences();
+  const [voiceKey, dictate] = useState("");
   const [view, setView] = useState<QamView>("chat");
   const [sidebar, setSidebar] = useState(true);
   const [search, setSearch] = useState(false);
@@ -114,17 +129,54 @@ export const QuickAccess: FC<{ full?: boolean }> = ({ full = false }) => {
   const [, refreshMarks] = useState(0);
   const keyFor = (id: string) => markKey(controller.chatScope, controller.settings.relayEnvironmentId, id);
   const activeKey = keyFor(state.threadId);
+  const scope = keyFor("*");
+  const options = optionsByChat.get(activeKey);
+  const result = state.turnSummary;
+  const phrases = [...suggestions(state.status,transcript,result?.status==="failed").map(t), ...pref.phrases];
+  const recording = !!activeKey && voiceKey === activeKey && !state.pendingInput && !state.approvalText;
+  useEffect(() => {
+    if (!recording) dictate("");
+  },[activeKey, recording]);
+  useEffect(()=>{
+    const root=rootRef.current;
+    if(!root)return;
+    const unregister=registerPanel(root);
+    const doc=root.ownerDocument;
+    const focus = () => {
+      if(!root.clientHeight || !doc.hasFocus())return;
+      window.dispatchEvent(new Event("codex-remote-wake"));
+      const saved=lastFocus.get(activeKey);
+      if(saved && view==="chat")root.querySelector<HTMLElement>(saved)?.focus();
+    };
+    const remember=(e:FocusEvent)=>{
+      const el=e.target as HTMLElement;
+      if(!activeKey || !doc.hasFocus() || !root.clientHeight)return;
+      for(const selector of [".codexComposer input",".codexTranscriptScroller",".codexChatHeader"]) {
+        if(el.matches(selector))lastFocus.set(activeKey,selector);
+      }
+    };
+    root.addEventListener("focusin",remember);
+    doc.defaultView?.addEventListener("focus",focus);
+    const timer=window.setTimeout(focus,160);
+    const observer = new ResizeObserver(entries=>{
+      if(entries.some(entry=>entry.contentRect.height>0) && doc.hasFocus()) void controller.refreshState();
+    });
+    observer.observe(root);
+    return ()=>{observer.disconnect();unregister();root.removeEventListener("focusin",remember);doc.defaultView?.removeEventListener("focus",focus);window.clearTimeout(timer)};
+  },[activeKey,view,choosingPC,controller.settingsReady,isAuthorized]);
   const updated = state.threads.find(t => t.id === state.threadId)?.updatedAt;
   const lastItem = transcript[transcript.length - 1]?.id;
   const chats = (full || view === "chats" ? visibleThreads : []).map(thread => ({ thread, mark: readMark(keyFor(thread.id)) }))
     .sort((a, b) => Number(!!b.mark.pinned) - Number(!!a.mark.pinned));
-  const groups = new Map<string, typeof chats>();
+  const groups = new Map<string, typeof chats>([["approval",[]],["working",[]],["pinned",[]]]);
   for (const chat of chats) {
-    const key = chat.mark.pinned ? "pinned" : chat.thread.cwd || "";
+    const status = chat.thread.status;
+    const key = status==="approval" || status==="working" ? status : chat.mark.pinned ? "pinned" : chat.thread.cwd || "";
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key)!.push(chat);
   }
-  const projects = [...groups.keys()].filter(key => key && key !== "pinned");
+  for(const [key,rows] of groups)if(!rows.length)groups.delete(key);
+  const projects = [...new Set(chats.map(c=>c.thread.cwd||"").filter(Boolean))];
   const pcName = controller.computers.find(pc => pc.id === controller.settings.relayEnvironmentId)?.name;
   useEffect(() => {
     if (hasComputer && isAuthorized && (full || view === "chats") && !pcName) void controller.refreshComputers();
@@ -134,7 +186,7 @@ export const QuickAccess: FC<{ full?: boolean }> = ({ full = false }) => {
     setView("chat");
     setChatQuery("");
     setSearch(false);
-    setCollapsed([]);
+    setCollapsed(folded.get(scope) || []);
   }, [controller.settings.relayEnvironmentId, controller.chatScope]);
   useEffect(() => {
     if (view === "stop" && (state.status !== "working" || stopSession.current !== state.sessionId)) setView("chat");
@@ -231,7 +283,7 @@ export const QuickAccess: FC<{ full?: boolean }> = ({ full = false }) => {
     setSidebar(true);
     setSearch(false);
     setChatQuery("");
-    setCollapsed([]);
+    setCollapsed(folded.get(scope) || []);
     setView(full ? "chat" : "chats");
     if (full) window.requestAnimationFrame(focusSidebar);
   };
@@ -286,7 +338,7 @@ export const QuickAccess: FC<{ full?: boolean }> = ({ full = false }) => {
       {choosingPC && hasComputer && isAuthorized && <CodexButton variant="quiet" onClick={() => setChoosingPC(false)}>{t("Back")}</CodexButton>}
       <CodexButton className="codexIconButton" variant="quiet" title={t("Settings")} onClick={openSettings}><FaCog /></CodexButton>
     </div>;
-    return full ? panel : <PanelSection><PanelSectionRow>{panel}</PanelSectionRow></PanelSection>;
+    return full ? <div ref={rootRef}>{panel}</div> : <PanelSection><PanelSectionRow><div ref={rootRef}>{panel}</div></PanelSectionRow></PanelSection>;
   }
   const navigation = (
     <div className="codexChats">
@@ -302,15 +354,21 @@ export const QuickAccess: FC<{ full?: boolean }> = ({ full = false }) => {
       <div className="codexChatList">
         {[...groups].map(([key, rows]) => <div key={key}>
           <CodexButton className="codexGroup" variant="quiet" title={key || t("Other chats")}
-            onClick={() => setCollapsed(prev => prev.includes(key) ? prev.filter(k => k !== key) : [...prev, key])}>
+            onClick={() => {
+              const next=collapsed.includes(key)?collapsed.filter(k=>k!==key):[...collapsed,key];
+              folded.set(scope,next);setCollapsed(next);
+            }}>
             {key === "pinned" ? <FaThumbtack /> : <FaFolder />}
-            <span className="codexChatTitle">{key === "pinned" ? t("Pinned") : key ? projectLabel(key, projects) : t("Other chats")}</span>
+            <span className="codexChatTitle">{key==="approval" || key==="working" ? t(key==="approval"?"Needs you":"Working")+" · "+rows.length :
+              key === "pinned" ? t("Pinned") : key ? projectLabel(key, projects) : t("Other chats")}</span>
             {collapsed.includes(key) && !chatQuery ? <FaChevronRight /> : <FaChevronDown />}
           </CodexButton>
           {(!collapsed.includes(key) || !!chatQuery) && rows.map(({thread, mark}) => (
             <Focusable flow-children="horizontal" className="codexChatRow" key={thread.id}>
               <CodexButton title={thread.title} className={thread.active ? "codexChatItem codexChatItem-active" : "codexChatItem"} onClick={() => void selectChat(thread.id)}>
-                <span className="codexChatTitle">{thread.title || t("Untitled chat")}</span>
+                <span className="codexChatTitle"><span className="codexThreadName">{thread.title || t("Untitled chat")}</span>
+                  {(key==="approval"||key==="working") && thread.cwd && <small className="codexProject">{projectLabel(thread.cwd,projects)}</small>}
+                </span>
                 {["working","approval"].includes(thread.status) && <StatusDot status={thread.status} />}
               {!thread.active && thread.status === "idle" && unread(mark, thread.updatedAt) && <span className="codexUnread" aria-label={t("Unread")} />}
               </CodexButton>
@@ -364,11 +422,16 @@ export const QuickAccess: FC<{ full?: boolean }> = ({ full = false }) => {
               <FaChevronRight aria-hidden="true" />
             </CodexButton>
           )}
-          {view === "new" ? <NewChat key={state.sessionId} session={state.sessionId} paths={state.workspaces ?? []} back={showChats}
+          {view === "result" ? <ResultPanel key={state.sessionId+result?.id} state={state} back={()=>showChat()} /> :
+          view === "options" ? <OptionsPanel key={state.sessionId} session={state.sessionId} value={options}
+            change={next=>{if(next)optionsByChat.set(activeKey,next);else optionsByChat.delete(activeKey);refreshMarks(n=>n+1)}} back={()=>showChat()} /> :
+          view === "new" ? <NewChat key={state.sessionId} session={state.sessionId} paths={state.workspaces ?? []} back={showChats}
             open={id => { showChat(); void selectChat(id); }} /> :
           view === "menu" ? <div className="codexSheet">
             <CodexButton onClick={() => showChat()}><FaArrowLeft /> {t("Back")}</CodexButton>
             <strong>{state.thread}</strong>
+            {hasResult(result) && <CodexButton onClick={()=>setView("result")}><FaFileAlt/>{t("Task result")}</CodexButton>}
+            {state.status==="idle" && <CodexButton onClick={()=>setView("options")}><FaSlidersH/>{t("Task options")}</CodexButton>}
             <CodexButton onClick={() => { togglePin(state.threadId); showChat(); }}><FaThumbtack /> {t(readMark(activeKey).pinned ? "Unpin chat" : "Pin chat")}</CodexButton>
             <CodexButton onClick={() => setView("new")}><FaPlus /> {t("New chat")}</CodexButton>
             <CodexButton onClick={() => setChoosingPC(true)}><FaDesktop /> {pcName || t("Choose a PC")}</CodexButton>
@@ -395,7 +458,7 @@ export const QuickAccess: FC<{ full?: boolean }> = ({ full = false }) => {
                 role="button"
                 tabIndex={0}
               >
-                <span className="codexChatHeaderTitle">{state.thread || "Codex"}</span>
+                <span className="codexChatHeaderTitle" title={state.thread}>{state.thread || "Codex"}</span>
                 <FaChevronDown className="codexChatHeaderIcon" />
               </Focusable>
               {state.status === "working" && <CodexButton className="codexIconButton" title={t("Pause")} variant="danger" onClick={() => {
@@ -416,7 +479,7 @@ export const QuickAccess: FC<{ full?: boolean }> = ({ full = false }) => {
 
               {state.status === "disconnected" && hasComputer && isAuthorized && (
                 <div className="codexConnectionStatus" role="status">
-                  <span>{state.connection?.reason === "auth" ? t("Check authorization")
+                  <span>{reply ? t("Draft not sent") : state.connection?.reason === "auth" ? t("Check authorization")
                     : state.connection?.reason === "host" ? t("Check Codex on PC")
                     : state.connection?.reason === "network" ? t("Check network")
                     : state.connection?.phase === "reconnecting" ? t("Reconnecting...")
@@ -428,10 +491,12 @@ export const QuickAccess: FC<{ full?: boolean }> = ({ full = false }) => {
               )}
 
               <TranscriptScroller
+                contextKey={activeKey}
+                cwd={state.threads.find(thread=>thread.id===state.threadId)?.cwd}
                 sessionId={state.sessionId}
                 threadId={state.threadId}
                 lastReadId={readMark(activeKey).lastItem}
-                key={state.threadId}
+                key={activeKey}
                 status={state.status}
                 items={transcript}
                 onExitTop={() => chatHeaderRef.current?.focus()}
@@ -460,22 +525,34 @@ export const QuickAccess: FC<{ full?: boolean }> = ({ full = false }) => {
                 </div>
               )}
 
+              {recording && <VoicePanel key={"voice:"+activeKey} close={text=>{
+                if(text)setReply(appendQuickReply(reply,text));
+                dictate("");
+              }}/>}
+              {!recording && !phrasesOpen && state.status==="idle" && (full || hasResult(result) || options) &&
+                <div className="codexTaskTools">
+                  {hasResult(result) && <CodexButton onClick={()=>setView("result")} variant="quiet"><FaFileAlt/>
+                    {t("Files")}: {result!.fileCount} · {t("Commands")}: {result!.commandCount}</CodexButton>}
+                  {(full || options) && <CodexButton title={t("Task options")} onClick={()=>setView("options")} variant="quiet">
+                    <FaSlidersH/><span className="codexChatTitle">{options ? options.model+(options.mode==="plan"?" · "+t("Plan"):"") : t("As on PC")}</span></CodexButton>}
+                </div>}
               {phrasesOpen && (
-                <Focusable className="codexPhrases" onCancelButton={(event) => {
+                <Focusable className="codexPhrases" flow-children="grid" onCancelButton={(event) => {
                   event.preventDefault();
                   event.stopPropagation();
                   closePhrases();
                 }}>
-                  {[t("Continue as planned."), t("Review the changes."), t("Run the tests."), t("What's left to do?")].map(phrase => (
-                    <CodexButton key={phrase} title={phrase} onClick={() => {
+                  {phrases.map((phrase,index) => (
+                    <CodexButton key={index} title={phrase} onClick={() => {
                       setReply(appendQuickReply(reply, phrase));
                       closePhrases();
-                    }}>{phrase}</CodexButton>
+                    }}><span>{phrase}</span></CodexButton>
                   ))}
+                  <CodexButton variant="quiet" onClick={()=>{setQuickThread(null);openSettings()}}><FaPen/>{t("My replies")}</CodexButton>
                 </Focusable>
               )}
-              {state.status === "working" && !phrasesOpen && <span className="codexMuted">{t("This message will steer the current task")}</span>}
-              {!state.pendingInput && !state.approvalText && <Focusable className="codexComposer" flow-children="horizontal">
+              {state.status === "working" && !phrasesOpen && !recording && <span className="codexMuted">{t("This message will steer the current task")}</span>}
+              {!recording && !state.pendingInput && !state.approvalText && <Focusable className="codexComposer" flow-children="horizontal">
                 <div className="codexMessageField">
                 <TextField
                   aria-label={t("Message")}
@@ -490,9 +567,10 @@ export const QuickAccess: FC<{ full?: boolean }> = ({ full = false }) => {
                   if (phrasesOpen) return closePhrases();
                   setQuickThread(state.threadId);
                 }}><FaBolt /></CodexButton>
-                <CodexButton className="codexIconButton" disabled={!canSend} title={t("Send")} variant="primary" onClick={() => runAction("reply", reply)}>
+                {!reply && draftReady ? <CodexButton className="codexIconButton" title={t("Dictation")} variant="quiet" onClick={()=>{setQuickThread(null);dictate(activeKey)}}><FaMicrophone/></CodexButton> :
+                <CodexButton className="codexIconButton" disabled={!canSend} title={t("Send")} variant="primary" onClick={() => runAction("reply", reply, state.status==="idle" ? options : undefined)}>
                   <FaArrowUp />
-                </CodexButton>
+                </CodexButton>}
               </Focusable>}
             </>
           ) : navigation}

@@ -12,6 +12,13 @@ from py_modules.codex_remote.infrastructure.settings_store import SettingsStore
 
 
 class PluginIdentityBoundaryTest(unittest.IsolatedAsyncioTestCase):
+    async def test_activity_has_no_transcript_or_command(self):
+        activity = await self.plugin.get_activity()
+        self.assertNotIn("transcript", activity)
+        self.assertNotIn("command", activity)
+        self.assertNotIn("messages", activity)
+        self.assertEqual(activity["approvalRequest"], {"id":"17"})
+
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory()
         self.addCleanup(self.temporary.cleanup)

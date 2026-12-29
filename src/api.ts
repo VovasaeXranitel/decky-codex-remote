@@ -2,6 +2,7 @@ import { callable } from "@decky/api";
 
 import type {
   CodexState,
+  Options, ModelChoice, TurnResult,
   ConnectionCheck,
   DiagnosticResult,
   Settings,
@@ -11,10 +12,16 @@ import type {
 
 export const getSettings = callable<[], Settings>("get_settings");
 export const setSettings = callable<[Settings], Settings>("set_settings");
-export const getState = callable<[], CodexState>("get_state");
-export const itemDetail = callable<[string, string, string], string>("item_detail");
-export const sendAction = callable<[string, string | undefined, string], CodexState>("send_action");
-export const startChat = callable<[string, string, string], string>("start_chat");
+export const getState = callable<[boolean?, boolean?], CodexState>("get_state");
+export const getActivity = callable<[], Pick<CodexState,"threadId"|"status"|"threads"|"turnSummary"> & {
+  pendingInput?:{id:string}; approvalRequest?:{id:string}
+}>("get_activity");
+export const taskResult = callable<[string,string,string],TurnResult>("task_result");
+export const listModels = callable<[string], ModelChoice[]>("list_models");
+export const voice = callable<[string, string, string], string>("voice");
+export const itemDetail = callable<[string, string, string, string?], string>("item_detail");
+export const sendAction = callable<[string, string | undefined, string, Options?], CodexState>("send_action");
+export const startChat = callable<[string, string, string, Options?], string>("start_chat");
 export const selectThread = callable<[string], CodexState>("select_thread");
 export const loadHistory = callable<[string, string], CodexState>("load_history");
 export const connectServer = callable<[], ConnectionCheck>("connect");

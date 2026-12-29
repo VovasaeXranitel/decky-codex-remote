@@ -1,4 +1,12 @@
+export type ModelChoice = { model: string; name: string; efforts: string[] };
+export type Options = { model: string; effort?: string; mode?: "plan" | "default" };
+export type TurnResult = {
+  id: string; status: string; duration?: number;
+  files: { path: string; added: number; removed: number; ids: string[]; known: boolean }[];
+  commands: { id: string; command: string; exit?: number | null; status: string }[];
+};
 export type CodexState = {
+  turnSummary?: { id: string; status: string; fileCount:number; commandCount:number };
   sessionId: string;
   workspaces?: string[];
   connection?: {

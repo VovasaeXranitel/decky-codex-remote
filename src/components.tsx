@@ -2,6 +2,7 @@ import { t } from "./i18n";
 import { Focusable, GamepadButton } from "@decky/ui";
 import { FaTerminal, FaChevronRight, FaFileAlt } from "react-icons/fa";
 import { activityGroups } from "./activity-logic";
+import { displayPath, patchRows } from "./feature-logic";
 import { itemDetail } from "./api";
 import {
   type FC,
@@ -107,24 +108,44 @@ const intentForButton = (button: number): ControllerScrollIntent | null => {
   return null;
 };
 
+export function FileName({path,cwd}:{path:string;cwd?:string}) {
+  const {name,folder}=displayPath(path,cwd);
+  return <span className="codexFileName" title={path}><strong>{name}</strong>
+    {folder && <small>{folder}</small>}</span>;
+}
+
+export function FilePatch({text,cwd}:{text:string;cwd?:string}) {
+  return <div className="codexDiff">{patchRows(text).map(({kind,value,action},i)=>
+    kind==="file" ? <details key={i}>
+      <summary><FileName path={value} cwd={cwd}/><span>{t(action || "change")}</span></summary>
+      <code>{value}</code>
+    </details> : <code key={i} className={kind}>{value || " "}</code>
+  )}</div>;
+}
+
+const places = new Map<string,{id:string;offset:number}>();
+const details = new Map<string,string>();
 export const TranscriptScroller: FC<{
+  contextKey: string;
   sessionId: string;
   threadId: string;
   lastReadId?: string;
   items: TranscriptItem[];
   onExitTop: () => void;
+  cwd?: string;
   onExitLeft?: () => void;
   status: CodexState["status"];
   onExitBottom?: () => void;
   onLoadOlder?: () => Promise<void>;
   loadingOlder?: boolean;
-}> = ({ status, items, sessionId, threadId, lastReadId, onExitTop, onExitLeft, onExitBottom, onLoadOlder, loadingOlder }) => {
+}> = ({ contextKey, cwd, status, items, sessionId, threadId, lastReadId, onExitTop, onExitLeft, onExitBottom, onLoadOlder, loadingOlder }) => {
   const scrollerRef = useRef<HTMLDivElement | null>(null);
   const detailRef = useRef<HTMLDivElement | null>(null);
   const boundary = useRef(lastReadId);
   const groups = activityGroups(items, boundary.current);
   const [detail, setDetail] = useState<{item: TranscriptItem; text: string; session: string} | null>(null);
   const open = (item: TranscriptItem) => {
+    if(contextKey)details.set(contextKey,item.id);
     if (item.kind === "tool") {
       setDetail({item, text: item.body, session: sessionId});
       return;
@@ -135,6 +156,7 @@ export const TranscriptScroller: FC<{
     void itemDetail(sessionId, threadId, item.id).then(finish, () => finish(t("Details unavailable. Try again after refresh.")));
   };
   const close = () => {
+    details.delete(contextKey);
     setDetail(null);
     scrollerRef.current?.focus();
   };
@@ -228,10 +250,37 @@ export const TranscriptScroller: FC<{
     return card?.dataset.itemId ? { id: card.dataset.itemId, offset: card.getBoundingClientRect().top - top } : undefined;
   };
 
+  const restorePlace = (element: HTMLDivElement) => {
+    const saved = places.get(contextKey);
+    if (!saved) {
+      followTailRef.current = true;
+      setAway(false);
+      followTail();
+      return;
+    }
+    const card = [...element.querySelectorAll<HTMLElement>("[data-item-id]")]
+      .find(el => el.dataset.itemId === saved.id);
+    if (!card) return;
+    followTailRef.current = false;
+    // A tall message can be much shorter after switching to the wide layout.
+    const offset = Math.max(saved.offset, 4 - card.offsetHeight);
+    element.scrollTop += card.getBoundingClientRect().top - element.getBoundingClientRect().top - offset;
+    setAway(!isNearTranscriptTail(element.scrollTop, element.clientHeight, element.scrollHeight));
+    if (previousLayout.current) {
+      previousLayout.current.top = element.scrollTop;
+      previousLayout.current.anchor = readAnchor(element);
+    }
+  };
+
   useLayoutEffect(() => {
     const element = scrollerRef.current;
-    if (!element) return;
+    if (!element || !element.clientHeight || !items.length) return;
     const previous = previousLayout.current;
+    if (!previous) restorePlace(element);
+    if(!previous && details.has(contextKey)){
+      const item=items.find(i=>i.id===details.get(contextKey));
+      if(item)open(item);
+    }
     const prepended = previous && previous.firstId !== items[0]?.id;
     const anchor = previous?.anchor;
     const retained = anchor && (prepended || !followTailRef.current)
@@ -249,12 +298,28 @@ export const TranscriptScroller: FC<{
 
   useEffect(() => {
     const list = listRef.current;
-    if (!list || typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(() => followTail());
+    const element = scrollerRef.current;
+    if (!list || !element || typeof ResizeObserver === "undefined") return;
+    // Steam keeps Quick Access mounted while the full-screen route is active.
+    const frame = element.ownerDocument.defaultView;
+    let visible = !!element.clientHeight;
+    const resume = () => {
+      if (element.clientHeight && element.ownerDocument.hasFocus()) restorePlace(element);
+    };
+    const observer = new ResizeObserver(() => {
+      const shown = !!element.clientHeight;
+      if (shown && !visible) resume();
+      else if (shown) followTail();
+      visible = shown;
+    });
     observer.observe(list);
-    if (scrollerRef.current) observer.observe(scrollerRef.current);
-    return () => observer.disconnect();
-  }, []);
+    observer.observe(element);
+    frame?.addEventListener("focus",resume);
+    return () => {
+      observer.disconnect();
+      frame?.removeEventListener("focus",resume);
+    };
+  }, [contextKey]);
 
   return (
     <div className="codexHistoryFrame">
@@ -303,6 +368,10 @@ export const TranscriptScroller: FC<{
           if (previousLayout.current) {
             previousLayout.current.top = element.scrollTop;
             previousLayout.current.anchor = readAnchor(element);
+            if(contextKey && element.clientHeight && element.ownerDocument.hasFocus()){
+              if(followTailRef.current)places.delete(contextKey);
+              else if(previousLayout.current.anchor)places.set(contextKey,previousLayout.current.anchor);
+            }
           }
         }
       }}
@@ -359,9 +428,7 @@ export const TranscriptScroller: FC<{
             <button aria-label={t("Next command")} disabled={current === sequence.length - 1} onClick={() => step(1)}>›</button>
           </>}
         </div>
-        <pre>{detail.item.kind === "file" ? detail.text.split("\n").map((line, index) =>
-          <span key={index} className={line.startsWith("+") ? "added" : line.startsWith("-") ? "removed" : ""}>{line}{"\n"}</span>
-        ) : detail.text}</pre>
+        {detail.item.kind === "file" ? <FilePatch text={detail.text} cwd={cwd}/> : <pre>{detail.text}</pre>}
       </Focusable>
     )}
     </div>

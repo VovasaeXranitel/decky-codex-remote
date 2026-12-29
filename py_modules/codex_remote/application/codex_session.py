@@ -10,6 +10,7 @@ from py_modules.codex_remote.domain.models import AuthorizationRequired, HostStr
 from py_modules.codex_remote.application.transcript_mapper import TranscriptMapper
 from py_modules.codex_remote.application.app_server_protocol import RpcError, approval_result
 from py_modules.codex_remote.application.thread_history import ThreadHistory
+from py_modules.codex_remote.application.turn_options import catalog, summary, turn_options
 from py_modules.codex_remote.infrastructure.relay_transport import RelayTransport
 
 
@@ -20,6 +21,9 @@ class CodexSession:
         self._lock = threading.RLock()
         self._action_context = threading.local()
         self._starting_chat = False
+        self._models = []
+        self._foreground_until = 0.0
+        self._eco = False
         self._start_supported = True
         self._connected = False
         self._failure: str | None = None
@@ -143,6 +147,10 @@ class CodexSession:
         with self._lock:
             state = {**self._last_state, "sessionId": self._session_id}
             state.pop("asyncForm", None)
+            result = state.pop("result", None)
+            if result:
+                state["turnSummary"] = {"id": result["id"], "status": result["status"],
+                                   "fileCount": len(result["files"]), "commandCount": len(result["commands"])}
             worker_alive = self._thread is not None and self._thread.is_alive()
             phase = "ready" if self._connected else (
                 "reconnecting" if self._connection_enabled and worker_alive and state.get("threadId")
@@ -186,7 +194,37 @@ class CodexSession:
                 state["status"] = "approval"
             return state
 
-    def send_action(self, action: str, payload: str | None = None, session_id: str | None = None) -> dict[str, Any]:
+    def task_result(self, session_id, thread_id, turn_id):
+        with self._lock:
+            result = self._last_state.get("result")
+            if (not session_id or not thread_id or not turn_id or not result or
+                    session_id != self._session_id or thread_id != self._active_thread_id or
+                    self._last_state.get("threadId") != thread_id or result["id"] != turn_id):
+                raise ValueError("Task changed")
+            return result
+
+    def foreground(self, eco: bool):
+        self._eco = eco
+        self._foreground_until = time.monotonic() + 6
+
+    def refresh_interval(self):
+        if time.monotonic() < self._foreground_until:
+            return 2.5
+        if self._eco:
+            return 60
+        return 6 if self._active_turn_id or self._requests else 20
+
+    def list_models(self, session_id: str):
+        if not self._connected or not session_id or session_id != self._session_id:
+            raise ValueError("Connection changed.")
+        models = catalog(self._rpc("model/list", {"limit": 100}, timeout=8))
+        with self._lock:
+            if not self._connected or session_id != self._session_id:
+                raise ValueError("Connection changed.")
+            self._models = models
+        return models
+
+    def send_action(self, action: str, payload: str | None = None, session_id: str | None = None, options=None) -> dict[str, Any]:
         with self._lock:
             if session_id is not None and session_id != self._session_id:
                 raise ValueError("Connection or chat changed. Refresh before sending an action.")
@@ -205,7 +243,10 @@ class CodexSession:
             elif action == "pause":
                 self._interrupt()
             elif action == "reply" and payload and payload.strip():
-                self._send_reply(payload.strip())
+                if options:
+                    self._send_reply(payload.strip(), turn_options(options, self._models))
+                else:
+                    self._send_reply(payload.strip())
             else:
                 raise ValueError("Unknown or empty action.")
         finally:
@@ -213,7 +254,8 @@ class CodexSession:
         self._refresh_snapshot()
         return self.state()
 
-    def start_chat(self, session_id: str, cwd: str, text: str) -> str:
+    def start_chat(self, session_id: str, cwd: str, text: str, options=None) -> str:
+        params = turn_options({**options, "mode": "plan"} if options and text.split()[:1] == ["/plan"] else options, self._models)
         parts = text.split(maxsplit=1)
         plan = bool(parts and parts[0] == "/plan")
         if plan:
@@ -239,7 +281,8 @@ class CodexSession:
             if not thread.get("id") or thread.get("cwd") != cwd:
                 raise RuntimeError("Unexpected workspace. Message not sent.")
             turn = {"threadId": thread["id"], "input": [{"type": "text", "text": text}]}
-            if plan:
+            turn.update(params)
+            if plan and not params:
                 if not result.get("model"):
                     raise RuntimeError("Cannot start Plan mode without the selected model.")
                 turn["collaborationMode"] = {"mode": "plan", "settings": {
@@ -295,12 +338,12 @@ class CodexSession:
                 raise RuntimeError("Could not load the selected chat. Try again.")
         return self.state()
 
-    def item_detail(self, session_id: str, thread_id: str, item_id: str) -> str:
+    def item_detail(self, session_id: str, thread_id: str, item_id: str, path: str | None = None) -> str:
         with self._lock:
             if (not self._connected or session_id != self._session_id or not item_id
                     or thread_id != self._active_thread_id or thread_id != self._last_state.get("threadId")):
                 raise ValueError("Connection or chat changed.")
-            return self._mapper.detail(self._history.item(thread_id, item_id))
+            return self._mapper.detail(self._history.item(thread_id, item_id), path)
 
     def load_history(self, thread_id: str, cursor: str) -> dict[str, Any]:
         with self._lock:
@@ -337,15 +380,15 @@ class CodexSession:
                     self._connected = True
                     self._failure = None
                     self._error = ""
-                next_refresh = time.monotonic() + 2.5
+                last_refresh = time.monotonic()
                 while not self._stop.is_set():
                     try:
                         self._receive_once(timeout=1.0)
                     except socket.timeout:
                         pass
-                    if time.monotonic() >= next_refresh and not self._stop.is_set():
+                    if time.monotonic() - last_refresh >= self.refresh_interval() and not self._stop.is_set():
                         self._refresh_snapshot(resume_unloaded=False)
-                        next_refresh = time.monotonic() + 2.5
+                        last_refresh = time.monotonic()
             except Exception as exc:
                 with self._lock:
                     if self._stop.is_set():
@@ -637,6 +680,8 @@ class CodexSession:
             status = self._status_from_thread(thread)
             transcript = self._transcript_from_thread(thread)
             form = self._latest_form(thread)
+            last_turn = (thread.get("turns") or [{}])[-1]
+            result = summary(last_turn)
             completed_ids = {str(item.get("id")) for turn in thread.get("turns", []) if turn.get("status") != "inProgress" for item in turn.get("items", [])}
             messages = [item.get("body", "") for item in transcript if item.get("body")]
             if thread_id and not any(item["id"] == thread_id for item in summaries):
@@ -665,6 +710,7 @@ class CodexSession:
                 self._last_state = {
                     "status": status,
                     "asyncForm": form,
+                    "result": result,
                     "thread": str(title)[:60],
                     "threadId": thread_id,
                     "historyCursor": self._history.cursor(thread_id),
@@ -880,7 +926,7 @@ class CodexSession:
             self._stream_items[item_id] = item
             self._upsert_live_item(item)
 
-    def _send_reply(self, text: str) -> None:
+    def _send_reply(self, text: str, options=None) -> None:
         if not self._active_thread_id:
             self._refresh_snapshot()
         if not self._active_thread_id:
@@ -900,9 +946,11 @@ class CodexSession:
                 turn_generation = self._turn_generation
         input_items = [{"type": "text", "text": text}]
         if turn_id:
+            if options:
+                raise ValueError("Task already started. Model cannot be changed while steering.")
             self._rpc("turn/steer", {"threadId": thread_id, "expectedTurnId": turn_id, "input": input_items}, timeout=8)
         else:
-            result = self._rpc("turn/start", {"threadId": thread_id, "input": input_items}, timeout=8)
+            result = self._rpc("turn/start", {"threadId": thread_id, "input": input_items, **(options or {})}, timeout=8)
             turn = (result or {}).get("turn") or {}
             with self._lock:
                 if thread_id == self._active_thread_id and turn_generation == self._turn_generation:
@@ -1008,8 +1056,9 @@ class CodexSession:
             if not self._stream_item or self._stream_item.get("kind") != kind:
                 self._finish_stream_item_locked()
                 self._stream_item = self._feed_item(f"stream-{time.time_ns()}", kind, title, "", "streaming")
-            self._stream_item["body"] = self._truncate(f"{self._stream_item.get('body', '')}{delta}", 1600)
-            self._last_state["transcript"] = (self._last_state.get("transcript") or [])[-79:] + [self._stream_item]
+            body = self._truncate(f"{self._stream_item.get('body', '')}{delta}", 1600)
+            self._stream_item = {**self._stream_item, "body": body}
+            self._last_state["transcript"] = self._merge_items(self._last_state.get("transcript") or [], [self._stream_item])
             if self._stream_item["body"].strip():
                 self._last_state["messages"] = [self._stream_item["body"][-220:]]
 
@@ -1031,7 +1080,8 @@ class CodexSession:
         with self._lock:
             self._live_items.append(item)
             self._live_items = self._live_items[-20:]
-            self._last_state["transcript"] = (self._last_state.get("transcript") or [])[-79:] + [item]
+            # Only cap the live cache above. The displayed pages hold the reader's scroll anchor.
+            self._last_state["transcript"] = [*(self._last_state.get("transcript") or []), item]
         self._add_message(f"{title}: {body}" if body else title)
 
     def _truncate(self, value: str, limit: int) -> str:

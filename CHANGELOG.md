@@ -1,5 +1,46 @@
 # Changelog
 
+## 0.5.0
+
+### Added
+
+- Group chats that need a response or are still running above pinned chats
+  and project folders. Optional silent Steam notifications open the relevant
+  conversation. Choose questions and approvals only, or all task events.
+- Suggest replies based on the current task. Save up to two personal phrases
+  on the Deck. Selecting a phrase fills the draft without sending it.
+- Dictate an English or Russian draft for up to 20 seconds. Speech recognition
+  runs on the Deck after downloading the optional language pack.
+- Choose a model, reasoning level and mode from the options available on the
+  paired PC. Apply them to a new chat or the next task in an idle chat.
+- Open **Task result** to review commands, exit codes, changed files and
+  per-file diffs. Expand a file header to see the full path.
+- Enable **Battery saver** to reduce background refreshes and pause
+  notifications while the panel is closed.
+
+### Changed
+
+- Use the available height in Quick Access, with a black background across
+  the header and conversation. Wrap long chat titles and arrange quick
+  replies in a compact grid.
+- Keep the reading position, focus and non-secret question selections when
+  switching views. Keep unsent text visible while offline and disable Send
+  until the connection returns.
+- Use a small activity snapshot for notification checks instead of requesting
+  the full conversation.
+
+### Fixed
+
+- Keep older messages in view when a new turn starts or a reply streams in.
+- Keep a single chat history when opening and closing dictation repeatedly.
+- Show only the selected file in a task summary even when one edit changed
+  multiple files. Preserve the complete edit in the conversation timeline.
+- Check the conversation for an unconfirmed reply after reconnection rather
+  than automatically retrying it.
+
+**Upgrade:** Keep your existing ChatGPT Relay pairing and settings directory.
+Notifications are off by default. No speech data is bundled with the plugin.
+
 ## 0.4.0
 
 ### Added
