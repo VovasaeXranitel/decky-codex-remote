@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useChatDraft } from "./useChatDraft";
+import { preferences, visible } from "./preferences";
+import type { Options } from "./model";
 
 import {
   connectServer, choosePC,
@@ -32,6 +34,7 @@ export const useCodexRemote = () => {
   const [historyLoading, setHistoryLoading] = useState(false);
   const [actionPending, setActionPending] = useState(false);
   const actionInFlight = useRef(false);
+  const uncertain = useRef<{thread:string; last:string; text:string} | null>(null);
   const [relay, setRelay] = useState<RelayInfo | null>(null);
   const [computers, setComputers] = useState<RelayComputer[]>([]);
   const [settingsReady, setSettingsReady] = useState(false);
@@ -43,6 +46,7 @@ export const useCodexRemote = () => {
   const selectionPending = useRef<number | null>(null);
   const selectedComputer = useRef("");
   const resetView = useCallback(() => {
+    uncertain.current = null;
     viewGeneration.current += 1;
     selectionPending.current = null;
     setState(defaultState);
@@ -81,8 +85,18 @@ export const useCodexRemote = () => {
     if (selectionPending.current !== null) return;
     const generation = viewGeneration.current;
     try {
-      const next = await getState();
-      if (generation === viewGeneration.current) setState(next);
+      const next = await getState(!!visible(), preferences().eco);
+      if (generation !== viewGeneration.current) return;
+      const sent=uncertain.current;
+      if(sent && sent.thread===next.threadId && next.status!=="disconnected"){
+        const users=next.transcript.filter(item=>item.kind==="user");
+        const previous=users.findIndex(item=>item.id===sent.last);
+        if(previous>=0 && users[previous+1]?.body.trim()===sent.text){
+          uncertain.current=null;
+          setActionMessage("Message found in chat. Do not send again.");
+        }
+      }
+      setState(next);
     } catch (error) {
       if (generation !== viewGeneration.current) return;
       console.warn("[Codex Remote] Failed to refresh state", error);
@@ -110,12 +124,12 @@ export const useCodexRemote = () => {
       .then((nextSettings) => {
         const loadedSettings = { ...defaultSettings, ...nextSettings };
         applySettings(loadedSettings);
+        void refreshState();
       })
       .catch((error) => {
         console.warn("[Codex Remote] Failed to load settings", error);
         setConnectionMessage("Unable to load settings.");
       });
-    refreshState();
   }, [refreshState, applySettings]);
 
   useEffect(() => {
@@ -136,13 +150,24 @@ export const useCodexRemote = () => {
         if (active && generation === viewGeneration.current) setConnectionMessage("Unable to read relay account state.");
       });
     };
-    refresh();
-    const timer = window.setInterval(refresh, 2500);
-    return () => { active = false; window.clearInterval(timer); };
-  }, [resetView]);
+    void refresh();
+    const wake = () => { void refresh(); void refreshState(); };
+    window.addEventListener("codex-remote-wake", wake);
+    const initial=window.setTimeout(wake,500);
+    let ticks = 0;
+    const timer = window.setInterval(() => {
+      if (visible() || ++ticks % (preferences().eco ? 12 : 5) === 0) void refresh();
+    }, 2500);
+    return () => {
+      active = false; window.clearInterval(timer); window.clearTimeout(initial);
+      window.removeEventListener("codex-remote-wake", wake);
+    };
+  }, [resetView,refreshState]);
 
   useEffect(() => {
-    const timer = window.setInterval(refreshState, 2500);
+    const timer = window.setInterval(() => {
+      if (visible()) void refreshState();
+    }, 2000);
     return () => window.clearInterval(timer);
   }, [refreshState]);
 
@@ -227,14 +252,15 @@ export const useCodexRemote = () => {
     }
   };
 
-  const runAction = async (action: string, payload?: string) => {
+  const runAction = async (action: string, payload?: string, options?: Options) => {
     if (selectionPending.current !== null || actionInFlight.current || state.status === "disconnected") return;
     actionInFlight.current = true;
+    uncertain.current=null;
     setActionPending(true);
     const generation = viewGeneration.current;
     const submittedDraft = draft.submission;
     try {
-      const next = await sendAction(action, payload, state.sessionId);
+      const next = await sendAction(action, payload, state.sessionId, options);
       if (action === "reply") draft.clearSubmitted(submittedDraft.key, submittedDraft.revision);
       if (generation !== viewGeneration.current) return;
       setState(next);
@@ -242,6 +268,14 @@ export const useCodexRemote = () => {
     } catch (error) {
       if (generation !== viewGeneration.current) return;
       console.warn("[Codex Remote] Action failed", error);
+      const last=state.transcript.filter(i=>i.kind==="user").pop();
+      if(last && payload && (action==="reply" || action==="answerForm")){
+        const text=action==="reply"?payload.trim():state.pendingInput?.questions.map((q,i,all)=>{
+          const value=JSON.parse(payload).answers[q.id].answers[0];
+          return all.length===1?value:(i+1)+". "+value;
+        }).join("\n");
+        if(text)uncertain.current={thread:state.threadId,last:last.id,text};
+      }
       setActionMessage("Action not confirmed. Check the chat before sending again.");
     } finally {
       actionInFlight.current = false;
@@ -250,6 +284,7 @@ export const useCodexRemote = () => {
   };
 
   const runSelectThread = async (threadId: string) => {
+    uncertain.current=null;
     const generation = ++viewGeneration.current;
     selectionPending.current = generation;
     setState((previous) => ({ ...defaultState, threads: previous.threads }));

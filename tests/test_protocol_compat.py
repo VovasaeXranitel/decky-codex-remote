@@ -101,6 +101,24 @@ class ProtocolCompatibilityTest(unittest.TestCase):
                 session._handle_notification(method, {**params, "threadId": "other", "delta": "private"})
                 self.assertEqual(session._last_state["transcript"][-1]["body"], "hello")
 
+    def test_loaded_history_survives_turn_events_and_streaming(self):
+        for method in ("item/agentMessage/delta", "agent/message/delta"):
+            with self.subTest(method=method):
+                session = RecordingSession()
+                history = [{"id": str(i), "type": "agentMessage", "text": str(i)} for i in range(150)]
+                original = session._transcript_from_thread({"turns": [{"items": history}]})
+                session._last_state["transcript"] = list(original)
+                params = {"threadId": "selected", "turn": {"id": "next"}}
+                session._handle_notification("turn/started", params)
+                self.assertEqual(session.state()["transcript"][:150], original)
+                for delta in ("hel", "lo"):
+                    session._handle_notification(method, {"threadId": "selected", "itemId": "reply", "delta": delta})
+                streamed = session.state()["transcript"]
+                self.assertEqual(streamed[:150], original)
+                self.assertEqual([i["body"] for i in streamed[150:] if i["kind"] == "assistant"], ["hello"])
+                session._handle_notification("turn/completed", params)
+                self.assertEqual(session.state()["transcript"][:150], original)
+
     def test_stream_delta_replaces_same_item_instead_of_duplicating_it(self):
         session = RecordingSession()
         for delta in ("hel", "lo"):

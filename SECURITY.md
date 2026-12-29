@@ -14,6 +14,20 @@ Relay uses outbound HTTPS and WSS with certificate and hostname verification. Ne
 
 Account reauthentication retires the previous PC session and clears its UI/history state. PC selection changes create a fresh session; backend actions include its identifier so a stale UI cannot submit an action to a replacement context. A new connection must be explicitly requested.
 
+## Local data and notifications
+
+Drafts are kept in local Steam browser storage and scoped to the current
+account, controller, PC and chat. Personal quick replies and notification
+preferences are local to the Deck, not separated by ChatGPT account.
+Do not save credentials in a phrase. Silent notifications are opt-in and
+can display a chat title in Steam's notification history.
+
+Optional dictation downloads the Vosk runtime from `files.pythonhosted.org`
+and language models from `alphacephei.com`. The plugin checks the pinned
+SHA-256 digests before extraction. Audio is captured in memory and processed
+locally. The plugin does not upload or save audio. Recognized text is an
+ordinary draft and is sent through Relay only when you choose **Send**.
+
 The [2026-12-15 audit and remediation record](docs/security-audit-2026-12-15.md) covers the Relay source, build dependency warnings and published v0.2.1 artifact comparison.
 
 Please report security issues privately rather than opening a public issue.

@@ -21,7 +21,10 @@ test("transcript exposes a bottom exit and resets its scroll state per chat", as
   const componentSource = await readFile(new URL("../src/components.tsx", import.meta.url), "utf8");
   const quickAccessSource = await readFile(new URL("../src/QuickAccess.tsx", import.meta.url), "utf8");
   assert.match(componentSource, /onExitBottom\?: \(\) => void/);
-  assert.match(quickAccessSource, /<TranscriptScroller[\s\S]{0,300}key=\{state.threadId\}[\s\S]{0,300}onExitBottom=\{focusResponse\}/);
+  assert.match(quickAccessSource, /markKey\(controller.chatScope, controller.settings.relayEnvironmentId, id\)/);
+  assert.match(quickAccessSource, /const activeKey = keyFor\(state.threadId\)/);
+  assert.match(quickAccessSource, /<VoicePanel key=\{"voice:"\+activeKey\}/, "voice and history must not share a sibling key");
+  assert.match(quickAccessSource, /<TranscriptScroller[\s\S]{0,300}key=\{activeKey\}[\s\S]{0,300}onExitBottom=\{focusResponse\}/);
   assert.match(componentSource, /role="log"[\s\S]{0,50}aria-live="off"/);
 });
 

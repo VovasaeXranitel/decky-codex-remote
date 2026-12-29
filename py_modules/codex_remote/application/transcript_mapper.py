@@ -4,7 +4,7 @@ from typing import Any
 
 
 class TranscriptMapper:
-    def detail(self, item: dict[str, Any]) -> str:
+    def detail(self, item: dict[str, Any], path: str | None = None) -> str:
         if item.get("type") in {"commandExecution", "execCommand"}:
             parts = [str(item.get("command") or item.get("cmd") or "")]
             if item.get("exitCode") is not None:
@@ -13,6 +13,9 @@ class TranscriptMapper:
         elif item.get("type") == "fileChange":
             parts = []
             for change in item.get("changes") or []:
+                # Filter the cached changes before applying the output length limit.
+                if path is not None and change.get("path") != path:
+                    continue
                 kind = change.get("kind") or "change"
                 if isinstance(kind, dict):
                     kind = kind.get("type", "change")

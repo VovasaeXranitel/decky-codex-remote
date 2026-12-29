@@ -1,3 +1,4 @@
+import asyncio
 import os
 import sys
 from pathlib import Path
@@ -11,10 +12,12 @@ from py_modules.codex_remote.domain.defaults import DISCONNECTED_STATE
 from py_modules.codex_remote.domain.models import computer_selected, normalize_settings
 from py_modules.codex_remote.infrastructure.settings_store import SettingsStore
 from py_modules.codex_remote.infrastructure.relay_auth import RelayAuth
+from py_modules.codex_remote.infrastructure.voice import Voice
 
 
 class Plugin:
     _relay_auth = None
+    _voice = None
     _client = CodexSession()
 
     async def _main(self) -> None:
@@ -23,10 +26,19 @@ class Plugin:
         Plugin._client.configure(Plugin._read_settings(self))
 
     async def _unload(self) -> None:
+        if Plugin._voice:
+            Plugin._voice.stop()
         Plugin._client.disconnect()
         if Plugin._relay_auth:
             Plugin._relay_auth.close()
         decky_plugin.logger.info("Codex Remote backend unloaded")
+
+    async def voice(self, action: str, language: str, token: str):
+        if Plugin._voice is None:
+            data = os.environ.get("DECKY_PLUGIN_RUNTIME_DIR") or os.environ.get("DECKY_PLUGIN_DATA_DIR")
+            directory = Path(data) if data else Plugin._settings_path(self).parent
+            Plugin._voice = Voice(directory / "speech-v1")
+        return await asyncio.to_thread(Plugin._voice.run, action, language, token)
 
     async def get_settings(self) -> dict[str, Any]:
         return Plugin._read_settings(self)
@@ -40,12 +52,23 @@ class Plugin:
             Plugin._client.configure(next_settings)
         return next_settings
 
-    async def get_state(self) -> dict[str, Any]:
+    async def get_state(self, foreground=False, eco=False) -> dict[str, Any]:
+        if foreground:
+            Plugin._client.foreground(bool(eco))
         settings = Plugin._read_settings(self)
         if not computer_selected(settings):
             return {**DISCONNECTED_STATE, "sessionId": Plugin._client.session_id}
         Plugin._client.configure(settings)
         return Plugin._client.state()
+
+    async def get_activity(self):
+        state = await self.get_state()
+        return {key: state[key] for key in ("threadId", "status", "threads", "turnSummary") if key in state} | {
+            key: {"id": state[key]["id"]} for key in ("pendingInput", "approvalRequest") if state.get(key)
+        }
+
+    async def task_result(self, session: str, thread: str, turn: str):
+        return Plugin._client.task_result(session, thread, turn)
 
     async def get_diagnostics(self) -> dict[str, Any]:
         state = Plugin._relay(self).status()
@@ -124,6 +147,8 @@ class Plugin:
             return {**Plugin._relay(self).status(), "ok": False, "message": str(exc)}
 
     def _reset_client(self, settings: dict[str, Any]) -> None:
+        if Plugin._voice:
+            Plugin._voice.stop()
         # Never reuse an old worker or its cached data across identity/PC boundaries.
         Plugin._client.disconnect()
         client = CodexSession()
@@ -141,22 +166,27 @@ class Plugin:
         Plugin._client.disconnect()
         return {"ok": True, "message": "Disconnected."}
 
-    async def send_action(self, action: str, payload: str | None = None, session_id: str = "") -> dict[str, Any]:
+    async def list_models(self, session_id: str):
+        return await asyncio.to_thread(Plugin._client.list_models, session_id)
+
+    async def send_action(self, action: str, payload: str | None = None, session_id: str = "", options=None) -> dict[str, Any]:
         client = Plugin._client
         if not session_id or session_id != client.session_id:
             raise ValueError("Connection changed. Refresh the chat before sending an action.")
         client.configure(Plugin._read_settings(self))
+        if options and action == "reply":
+            return client.send_action(action, payload, session_id=session_id, options=options)
         return client.send_action(action, payload, session_id=session_id)
 
-    async def start_chat(self, session_id: str, cwd: str, text: str) -> str:
-        return Plugin._client.start_chat(session_id, cwd, text)
+    async def start_chat(self, session_id: str, cwd: str, text: str, options=None) -> str:
+        return Plugin._client.start_chat(session_id, cwd, text, options)
 
     async def select_thread(self, thread_id: str) -> dict[str, Any]:
         Plugin._client.configure(Plugin._read_settings(self))
         return Plugin._client.select_thread(thread_id)
 
-    async def item_detail(self, session_id: str, thread_id: str, item_id: str) -> str:
-        return Plugin._client.item_detail(session_id, thread_id, item_id)
+    async def item_detail(self, session_id: str, thread_id: str, item_id: str, path: str | None = None) -> str:
+        return Plugin._client.item_detail(session_id, thread_id, item_id, path)
 
     async def load_history(self, thread_id: str, cursor: str) -> dict[str, Any]:
         Plugin._client.configure(Plugin._read_settings(self))

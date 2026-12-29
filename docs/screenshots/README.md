@@ -1,5 +1,26 @@
 # Screenshot Provenance
 
+## 0.5.0 · Steam Deck Game Mode
+
+Captured on 2026-12-29 from the installed plugin on SteamOS 3.9.10 with
+Decky Loader 4.0.0. Steam's embedded browser captured just the active panel
+or workspace, excluding the profile bar, computer name and other chats.
+The images show the actual Russian interface and an English demonstration
+chat running over ChatGPT Relay. No messages or controls were composited.
+
+| Image | Content |
+| --- | --- |
+| [Quick Access](compact-0.5.0.png) | Completed response, status and composer in the black panel. |
+| [Full screen](fullscreen-0.5.0.png) | The same response with the project sidebar hidden. |
+| [Question](question-0.5.0.png) | A live question before sending the selected response. |
+| [Quick replies](replies-0.5.0.png) | Contextual suggestions and personal phrases. |
+| [Dictation](voice-0.5.0.png) | The Russian speech pack is ready. Recording has not started. |
+| [Task options](options-0.5.0.png) | A model available to the test account, reasoning level and Plan mode. |
+| [Preferences](preferences-0.5.0.png) | Notifications, battery saver, language and personal replies. |
+
+Quick Access captures are 450 × 681 px and full-screen captures are
+1280 × 672 px. These files are not included in the plugin ZIP.
+
 ## 0.4.0 · Steam Deck Game Mode
 
 Captured directly from the installed plugin in Game Mode on 2026-12-28,

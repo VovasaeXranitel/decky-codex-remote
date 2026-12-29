@@ -1,20 +1,26 @@
-# Codex Remote 0.4.0
+# Codex Remote 0.5.0
 
-Check on Codex from Quick Access, then expand the same conversation to review
-a long reply or inspect a command. Codex keeps running on your PC. Your Steam
-Deck connects through ChatGPT Relay, even on a different network.
+See which chat needs you, reply without opening the keyboard, and review
+what changed on your PC from Steam Deck. Quick Access and full screen share
+your draft and reading position.
 
 ## Highlights
 
-- **Answer questions on Deck.** Select an option in the panel, switch to full
-  screen and send your answer without reselecting it.
-- **Find the right conversation.** Browse chats by project, search by name or
-  folder, and hide the sidebar when you need more space.
-- **Start with a plan.** Begin a new chat with `/plan` followed by your task.
-- **Stay in control.** Move between the chat list, history and composer with
-  the D-pad. Review commands and changes without losing your place.
-- **Sign in and return to Codex.** Steam now returns to the plugin after
-  ChatGPT sign-in. New devices are guided through authorization and pairing.
+- **See what needs attention.** Pending questions and active tasks appear
+  first. Optional silent Steam notifications take you to the right chat.
+- **Reply from the controller.** Use a suggested response, save two phrases
+  of your own, or dictate in English or Russian. Review the draft before sending.
+- **Inspect the result.** Open the chat menu to see commands, exit codes,
+  changed files and individual diffs.
+- **Choose how Codex works.** Pick the model, reasoning level and mode for
+  a task without changing the PC's global configuration.
+- **Use more of the screen.** A compact reply grid, two-line titles and a
+  black background leave more space for the conversation.
+
+Notifications are **off by default**. Open **Settings → Notifications and replies**
+to enable them, manage phrases, select a dictation language or turn on Battery
+saver. Battery saver pauses background notifications. Dictation requires a
+one-time download for the selected language and processes audio on the Deck.
 
 ## Install or update
 
@@ -27,4 +33,4 @@ setup or an upgrade from 0.2.1 or earlier, enable **Control this PC** in Codex,
 sign in on Deck with the same ChatGPT account and workspace, confirm access
 and enter the pairing code from your PC.
 
-[Setup and screenshots](https://github.com/VovasaeXranitel/decky-codex-remote#connect-your-pc) · [Changelog](https://github.com/VovasaeXranitel/decky-codex-remote/blob/main/CHANGELOG.md)
+[Screenshots](https://github.com/VovasaeXranitel/decky-codex-remote#two-views-one-conversation) · [Setup](https://github.com/VovasaeXranitel/decky-codex-remote#connect-your-pc) · [Changelog](https://github.com/VovasaeXranitel/decky-codex-remote/blob/main/CHANGELOG.md#050)
