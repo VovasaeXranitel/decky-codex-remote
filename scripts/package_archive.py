@@ -61,8 +61,9 @@ def check_archive(archive_path, source_root=None, source_ref=None):
                 if data != expected:
                     raise ValueError(f"Release source differs from {source_ref}: {relative}")
                 checked += 1
-        if "CodexRemote/dist/index.js" not in names or "CodexRemote/main.py" not in names:
-            raise ValueError("Release archive is missing required plugin files")
+        for required in ("dist/index.js", "main.py", "LICENSE", "THIRD_PARTY_NOTICES.md"):
+            if f"CodexRemote/{required}" not in names:
+                raise ValueError(f"Release archive is missing required file: {required}")
     return checked
 
 
