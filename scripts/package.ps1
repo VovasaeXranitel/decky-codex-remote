@@ -30,6 +30,7 @@ Copy-Item -LiteralPath (Join-Path $root "main.py") -Destination $packageRoot
 Copy-Item -LiteralPath (Join-Path $root "py_modules") -Destination (Join-Path $packageRoot "py_modules") -Recurse
 Copy-Item -LiteralPath (Join-Path $root "README.md") -Destination $packageRoot
 Copy-Item -LiteralPath (Join-Path $root "LICENSE") -Destination $packageRoot
+Copy-Item -LiteralPath (Join-Path $root "THIRD_PARTY_NOTICES.md") -Destination $packageRoot
 Copy-Item -LiteralPath (Join-Path $root "dist/index.js") -Destination (Join-Path $packageRoot "dist/index.js")
 
 Get-ChildItem -LiteralPath $packageRoot -Recurse -Directory -Filter "__pycache__" | Remove-Item -Recurse -Force

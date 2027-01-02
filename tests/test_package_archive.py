@@ -28,6 +28,8 @@ class PackageArchiveTest(unittest.TestCase):
         self.package = self.root / "CodexRemote"
         (self.package / "dist").mkdir(parents=True)
         self.output = self.root / "release.zip"
+        for name in ("LICENSE", "THIRD_PARTY_NOTICES.md"):
+            self.write(name, b"notice\n")
 
     def write(self, name, data):
         path = self.package / name
@@ -40,7 +42,7 @@ class PackageArchiveTest(unittest.TestCase):
     def test_normalizes_every_packaged_text_type_without_changing_unicode(self):
         text = "# \u041f\u0440\u0438\u0432\u0435\u0442\r\nline\r\n".encode("utf-8")
         names = ["main.py", "py_modules/codex_remote/session.py", "plugin.json", "package.json",
-                 "README.md", "LICENSE", "dist/index.js"]
+                 "README.md", "LICENSE", "THIRD_PARTY_NOTICES.md", "dist/index.js"]
         for name in names:
             self.write(name, text)
         self.create()
@@ -79,13 +81,26 @@ class PackageArchiveTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "missing required"):
             self.create()
 
+    def test_release_requires_both_license_files(self):
+        self.write("main.py", b"plugin\n")
+        self.write("dist/index.js", b"bundle\n")
+        for name in ("LICENSE", "THIRD_PARTY_NOTICES.md"):
+            with self.subTest(name=name):
+                (self.package / name).unlink()
+                with self.assertRaisesRegex(ValueError, name):
+                    self.create()
+                self.write(name, b"notice\n")
+
     def test_compares_source_with_git_bytes_not_windows_checkout(self):
         source = self.root / "source"
         source.mkdir()
         subprocess.run(["git", "init", "--quiet", str(source)], check=True)
         (source / "main.py").write_bytes(b"original\n")
+        for name in ("LICENSE", "THIRD_PARTY_NOTICES.md"):
+            (source / name).write_bytes((self.package / name).read_bytes())
         (source / "view.tsx").write_bytes(b"const view = `line\nnext`;\n")
-        subprocess.run(["git", "-c", "core.autocrlf=false", "add", "main.py"], cwd=source, check=True)
+        subprocess.run(["git", "-c", "core.autocrlf=false", "add", "main.py", "LICENSE", "THIRD_PARTY_NOTICES.md"],
+                       cwd=source, check=True)
         subprocess.run(["git", "-c", "core.autocrlf=false", "add", "view.tsx"], cwd=source, check=True)
         subprocess.run(["git", "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
                         "-c", "core.hooksPath=" + str(self.root / "no-hooks"),
@@ -100,7 +115,7 @@ class PackageArchiveTest(unittest.TestCase):
         self.write("main.py", b"original\r\n")
         self.write("dist/index.js", b"generated\r\n")
         self.create()
-        self.assertEqual(packaging.check_archive(self.output, source, "HEAD"), 1)
+        self.assertEqual(packaging.check_archive(self.output, source, "HEAD"), 3)
         self.write("main.py", b"modified\r\n")
         self.create()
         with self.assertRaisesRegex(ValueError, "source differs"):

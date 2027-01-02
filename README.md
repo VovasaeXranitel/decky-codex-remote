@@ -130,6 +130,8 @@ Output: `build/CodexRemote.zip`. Screenshots, tests, local settings and developm
 
 Codex Remote is an independent community plugin for Decky Loader, released under the [MIT license](LICENSE). It is not affiliated with OpenAI or Valve.
 
+See [third-party notices](THIRD_PARTY_NOTICES.md) for the licenses of react-icons, Font Awesome Free and the Decky API bundled with the plugin.
+
 Optional dictation uses [Vosk](https://alphacephei.com/vosk/) with [English or Russian speech models](https://alphacephei.com/vosk/models). The speech runtime and models are downloaded on demand, not included in the release ZIP.
 
 **Codex and ChatGPT Relay are developed by OpenAI.** The plugin connects to OpenAI's hosted service and does not bundle Codex. See [Codex remote connections](https://developers.openai.com/codex/remote-connections) and the [Codex source and notices](https://github.com/openai/codex/tree/rust-v0.177.1).
